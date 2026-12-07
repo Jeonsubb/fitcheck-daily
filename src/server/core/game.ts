@@ -1,0 +1,238 @@
+import { context, media, redis, reddit } from '@devvit/web/server';
+import { RichTextBuilder } from '@devvit/shared-types/richtext/RichTextBuilder.js';
+import { checkRules, validateLook, validateWardrobe, type Look, type Wardrobe } from '../../shared/wardrobe';
+import type { Entry } from '../../shared/api';
+import { dayInfo, todayNumber } from './day';
+
+export const keys = {
+  entries: (d: number) => `fc:${d}:entries`,
+  scores: (d: number) => `fc:${d}:scores`,
+  refreshed: (d: number) => `fc:${d}:refreshed`,
+  winner: (d: number) => `fc:${d}:winner`,
+  lock: (d: number) => `fc:${d}:lock`,
+  user: (u: string) => `fc:user:${u}`,
+  wins: 'fc:wins',
+  posted: (d: number) => `fc:posted:${d}`,
+  draft: (u: string) => `fc:draft:${u}`,
+};
+const k = keys;
+
+type Stored = { mediaUrl: string; commentId: string; permalink: string; look: Look };
+
+const num = (v: string | undefined | null) => {
+  const n = v ? Number(v) : 0;
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const dayForCurrentPost = (): number => {
+  const raw = context.postData?.['day'];
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1) return raw;
+  return todayNumber();
+};
+
+export const isClosed = (day: number) => day < todayNumber();
+
+const parse = (raw: string | undefined): Stored | null => {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Stored;
+  } catch {
+    return null;
+  }
+};
+
+const toEntry = (username: string, s: Stored, score: number): Entry => ({
+  username,
+  mediaUrl: s.mediaUrl,
+  commentId: s.commentId,
+  permalink: s.permalink,
+  score,
+});
+
+export const readMine = async (day: number, user: string | null): Promise<Entry | null> => {
+  if (!user) return null;
+  const s = parse(await redis.hGet(k.entries(day), user));
+  if (!s) return null;
+  return toEntry(user, s, (await redis.zScore(k.scores(day), user)) ?? 1);
+};
+
+// Pull fresh upvote counts from Reddit, at most every 45s unless forced.
+export const refreshScores = async (day: number, force = false) => {
+  const last = num(await redis.get(k.refreshed(day)));
+  if (!force && Date.now() - last < 45_000) return;
+  await redis.set(k.refreshed(day), String(Date.now()));
+  const all = await redis.hGetAll(k.entries(day));
+  const list = Object.entries(all);
+  for (let i = 0; i < list.length; i += 10) {
+    await Promise.all(
+      list.slice(i, i + 10).map(async ([user, raw]) => {
+        const s = parse(raw);
+        if (!s?.commentId.startsWith('t1_')) return;
+        try {
+          const c = await reddit.getCommentById(s.commentId as `t1_${string}`);
+          if (c.removed || c.spam) {
+            await redis.zRem(k.scores(day), [user]);
+            return;
+          }
+          await redis.zAdd(k.scores(day), { member: user, score: c.score });
+        } catch (e) {
+          console.log('score fetch failed', user, e);
+        }
+      })
+    );
+  }
+};
+
+export const readRunway = async (day: number, limit = 24): Promise<{ runway: Entry[]; entries: number }> => {
+  const [top, entries] = await Promise.all([
+    redis.zRange(k.scores(day), 0, limit - 1, { by: 'rank', reverse: true }),
+    redis.hLen(k.entries(day)),
+  ]);
+  const raws = top.length ? await redis.hMGet(k.entries(day), top.map((t) => t.member)) : [];
+  const runway: Entry[] = [];
+  top.forEach((t, i) => {
+    const s = parse(raws[i] ?? undefined);
+    if (s) runway.push(toEntry(t.member, s, t.score));
+  });
+  return { runway, entries };
+};
+
+export type SubmitResult =
+  | { ok: true; entry: Entry; postedAs: 'user' | 'app' }
+  | { ok: false; message: string };
+
+export const submitFit = async (day: number, user: string, rawLook: unknown, image: unknown): Promise<SubmitResult> => {
+  if (isClosed(day)) return { ok: false, message: 'This runway has closed. Try today’s post!' };
+  const look = validateLook(rawLook);
+  if (!look) return { ok: false, message: 'That outfit could not be read.' };
+  const info = dayInfo(day);
+  const failing = checkRules(look, info.theme).filter((r) => !r.ok);
+  if (failing.length) return { ok: false, message: `Rule not met: ${failing[0]!.label}` };
+  if (typeof image !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(image) || image.length > 3_000_000) {
+    return { ok: false, message: 'Image missing or too large.' };
+  }
+  const postId = context.postId;
+  if (!postId) return { ok: false, message: 'Missing post.' };
+  // One fit per person per day.
+  const claimed = await redis.hSetNX(k.entries(day), user, 'pending');
+  if (!claimed) {
+    const existing = parse(await redis.hGet(k.entries(day), user));
+    return existing ? { ok: false, message: 'You already posted today’s fit.' } : { ok: false, message: 'Posting… try again in a moment.' };
+  }
+
+  try {
+    const asset = await media.upload({ url: image, type: 'image' });
+    const caption = `My fit for “${info.theme.title}” · Fit Check #${day}`;
+    let postedAs: 'user' | 'app' = 'user';
+    let comment;
+    try {
+      comment = await reddit.submitComment({
+        id: postId,
+        richtext: new RichTextBuilder()
+          .paragraph((p) => p.text({ text: caption }))
+          .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
+        runAs: 'USER',
+      });
+    } catch (e) {
+      // Fall back to an app comment that credits the player, so the fit can still be voted on.
+      console.log('user comment failed, falling back to app', e);
+      postedAs = 'app';
+      comment = await reddit.submitComment({
+        id: postId,
+        richtext: new RichTextBuilder()
+          .paragraph((p) => p.text({ text: `u/${user}’s fit for “${info.theme.title}” · upvote to vote` }))
+          .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
+      });
+    }
+    const stored: Stored = {
+      mediaUrl: asset.mediaUrl,
+      commentId: comment.id,
+      permalink: comment.permalink,
+      look,
+    };
+    await redis.hSet(k.entries(day), { [user]: JSON.stringify(stored) });
+    await redis.zAdd(k.scores(day), { member: user, score: 1 });
+    await bumpStreak(day, user);
+    return { ok: true, entry: toEntry(user, stored, 1), postedAs };
+  } catch (e) {
+    console.error('submit failed', e);
+    await redis.hDel(k.entries(day), [user]);
+    return { ok: false, message: 'Could not post your fit. Try again.' };
+  }
+};
+
+const bumpStreak = async (day: number, user: string) => {
+  const u = await redis.hGetAll(k.user(user));
+  const lastDay = num(u['lastDay']);
+  let streak = num(u['streak']);
+  if (day === lastDay + 1) streak += 1;
+  else if (day > lastDay) streak = 1;
+  if (day < lastDay) return;
+  await redis.hSet(k.user(user), { lastDay: String(day), streak: String(streak), best: String(Math.max(num(u['best']), streak)) });
+};
+
+export const readMe = async (user: string | null) => {
+  if (!user) return { streak: 0, wins: 0 };
+  const [u, wins] = await Promise.all([redis.hGetAll(k.user(user)), redis.zScore(k.wins, user)]);
+  let streak = num(u['streak']);
+  if (num(u['lastDay']) < todayNumber() - 1) streak = 0;
+  return { streak, wins: wins ?? 0 };
+};
+
+export const readWinner = async (day: number): Promise<Entry | null> => {
+  const raw = await redis.get(k.winner(day));
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Entry;
+  } catch {
+    return null;
+  }
+};
+
+// Crown yesterday's best-upvoted fit. Idempotent.
+export const resolveDay = async (day: number): Promise<Entry | null> => {
+  if (!isClosed(day)) return null;
+  const existing = await readWinner(day);
+  if (existing) return existing;
+  if (!(await redis.hSetNX(k.lock(day), 'lock', '1'))) return null;
+  await refreshScores(day, true);
+  const { runway } = await readRunway(day, 1);
+  const winner = runway[0] ?? null;
+  await redis.set(k.winner(day), JSON.stringify(winner));
+  if (winner) {
+    await redis.zIncrBy(k.wins, winner.username, 1);
+    const sub = context.subredditName;
+    if (sub) {
+      try {
+        await reddit.setUserFlair({ subredditName: sub, username: winner.username, text: `👑 Fit Check #${day} winner` });
+      } catch (e) {
+        console.log('flair skipped', e);
+      }
+    }
+    const postId = await redis.get(k.posted(day));
+    if (postId) {
+      try {
+        await reddit.submitComment({
+          id: postId as `t3_${string}`,
+          text: `👑 **Runway closed.** u/${winner.username} wins Fit Check #${day} (“${dayInfo(day).theme.title}”) with ${winner.score} upvotes. New theme is up on the subreddit!`,
+        });
+      } catch (e) {
+        console.log('winner comment skipped', e);
+      }
+    }
+  }
+  return winner;
+};
+
+// ---- outfit drafts (server copy, so Reddit app webviews that drop localStorage don't lose work)
+export const readDraft = async (user: string | null): Promise<Wardrobe | null> => {
+  if (!user) return null;
+  try {
+    return validateWardrobe(JSON.parse((await redis.get(k.draft(user))) ?? 'null'));
+  } catch {
+    return null;
+  }
+};
+export const saveDraft = async (user: string, w: Wardrobe) => {
+  await redis.set(k.draft(user), JSON.stringify(w), { expiration: new Date(Date.now() + 30 * 86400_000) });
+};
