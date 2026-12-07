@@ -1,0 +1,43 @@
+import { Hono } from 'hono';
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { api } from '../src/server/routes/api';
+import { context, setUser, setScore, redis } from './mock-server';
+import { keys } from '../src/server/core/game';
+import { dayInfo } from '../src/server/core/day';
+
+const realNow = Date.now.bind(Date);
+let shift = 0;
+Date.now = () => realNow() + shift * 86_400_000;
+
+import { readFileSync } from 'fs';
+const BOTS: Record<string, string> = JSON.parse(readFileSync('.harness/bots.json', 'utf8'));
+const rnd = (n: number) => Math.floor(Math.random() * n);
+const app = new Hono();
+app.route('/api', api);
+app.post('/ctl', async (c) => {
+  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean }>();
+  if (q.shift !== undefined) shift = q.shift;
+  if (q.day !== undefined) context.postData = { day: q.day };
+  if (q.user) setUser(q.user);
+  const day = context.postData.day;
+  if (q.bots) {
+    void dayInfo;
+    for (const n of Object.keys(BOTS).slice(0, q.bots)) {
+      const url = BOTS[n]!;
+      const id = 't1_bot_' + n;
+      await redis.hSet(keys.entries(day), { [n]: JSON.stringify({ mediaUrl: url, commentId: id, permalink: '/r/FitCheck/comments/x/' + n, look: {} }) });
+      await redis.zAdd(keys.scores(day), { member: n, score: 1 + rnd(40) });
+    }
+  }
+  if (q.votes) {
+    // simulate upvotes on real (non-bot) comments
+    const all = await redis.hGetAll(keys.entries(day));
+    for (const raw of Object.values(all)) { const s = JSON.parse(raw as string); setScore(s.commentId, 55); }
+    await redis.set(keys.refreshed(day), '0');
+  }
+  return c.json({ ok: true });
+});
+app.use('/*', serveStatic({ root: './dist/client' }));
+serve({ fetch: app.fetch, port: 5199 });
+console.log('up');
