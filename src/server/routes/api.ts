@@ -12,9 +12,15 @@ import {
   resolveDay,
   saveDraft,
   submitFit,
+  readWallet,
+  unlock,
+  seenReward,
+  createArt,
+  readArts,
+  readArtsById,
 } from '../core/game';
 import { dayInfo, todayNumber } from '../core/day';
-import { validateWardrobe } from '../../shared/wardrobe';
+import { artsIn, validateWardrobe } from '../../shared/wardrobe';
 import type {
   ErrorResponse,
   InitResponse,
@@ -22,6 +28,9 @@ import type {
   SplashResponse,
   SubmitRequest,
   SubmitResponse,
+  UnlockResponse,
+  ArtsResponse,
+  ArtCreateResponse,
 } from '../../shared/api';
 
 export const api = new Hono();
@@ -59,7 +68,8 @@ api.get('/init', async (c) => {
       const w = (await resolveDay(day - 1)) ?? (await readWinner(day - 1));
       yesterday = { info: dayInfo(day - 1), winner: w };
     }
-    const [{ runway, entries }, mine, me, draft] = await Promise.all([readRunway(day), readMine(day, user), readMe(user), readDraft(user)]);
+    const [{ runway, entries }, mine, me, draft, wallet] = await Promise.all([readRunway(day), readMine(day, user), readMe(user), readDraft(user), readWallet(user)]);
+    const arts = draft ? await readArtsById([...artsIn(draft.looks.f), ...artsIn(draft.looks.m)]) : [];
     return c.json<InitResponse>({
       type: 'init',
       username: user,
@@ -73,6 +83,8 @@ api.get('/init', async (c) => {
       yesterday,
       me,
       draft,
+      wallet,
+      arts,
     });
   } catch (e) {
     console.error('init', e);
@@ -115,4 +127,48 @@ api.post('/submit', async (c) => {
   const r = await submitFit(dayForCurrentPost(), user, body.look, body.image);
   if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
   return c.json<SubmitResponse>({ type: 'submit', entry: r.entry, postedAs: r.postedAs });
+});
+
+api.post('/unlock', async (c) => {
+  const user = await reddit.getCurrentUsername();
+  if (!user) return c.json<ErrorResponse>(fail('Log in to unlock'), 401);
+  try {
+    const body = await c.req.json<{ kind?: unknown; id?: unknown }>();
+    const r = await unlock(user, body.kind, body.id);
+    if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
+    return c.json<UnlockResponse>({ type: 'unlock', wallet: r.wallet });
+  } catch (e) {
+    console.error('unlock', e);
+    return c.json<ErrorResponse>(fail('Could not unlock'), 500);
+  }
+});
+
+api.post('/reward-seen', async (c) => {
+  const user = await reddit.getCurrentUsername();
+  if (user) await seenReward(user);
+  return c.json({ type: 'ok' });
+});
+
+api.get('/arts', async (c) => {
+  try {
+    const user = (await reddit.getCurrentUsername()) ?? null;
+    return c.json<ArtsResponse>({ type: 'arts', ...(await readArts(user)) });
+  } catch (e) {
+    console.error('arts', e);
+    return c.json<ErrorResponse>(fail('Could not load prints'), 500);
+  }
+});
+
+api.post('/art', async (c) => {
+  const user = await reddit.getCurrentUsername();
+  if (!user) return c.json<ErrorResponse>(fail('Log in to publish a print'), 401);
+  try {
+    const body = await c.req.json<{ name?: unknown; px?: unknown }>();
+    const r = await createArt(todayNumber(), user, body.name, body.px);
+    if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
+    return c.json<ArtCreateResponse>({ type: 'art', art: r.art });
+  } catch (e) {
+    console.error('art', e);
+    return c.json<ErrorResponse>(fail('Could not publish'), 500);
+  }
 });

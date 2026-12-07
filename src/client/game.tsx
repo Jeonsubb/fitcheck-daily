@@ -29,6 +29,21 @@ import {
   validateLook,
   validateWardrobe,
   itemById,
+  ARTS,
+  COLORS as PALETTE,
+  PRINT_CHARS,
+  PRINT_SIZE,
+  REWARD_TABLE,
+  SPECIES,
+  addArts,
+  isAnimal,
+  isStarter,
+  lockedIn,
+  speciesKey,
+  speciesOf,
+  unlockCost,
+  type ArtDef,
+  type Species,
   type Body,
   type Wardrobe,
   type Garment,
@@ -36,13 +51,14 @@ import {
   type Pattern,
   type StickerId,
 } from '../shared/wardrobe';
-import type { Entry, InitResponse, RunwayResponse, SubmitResponse } from '../shared/api';
+import type { ArtCreateResponse, ArtsResponse, Entry, InitResponse, RunwayResponse, SubmitResponse, UnlockResponse, Wallet } from '../shared/api';
 import { stickerSvg } from './art/art';
 import { createDoll, type Doll } from './three/doll';
 
 type View = 'edit' | 'confirm' | 'runway';
-type Tab = 'face' | 'hair' | 'top' | 'bottom' | 'dress' | 'outer' | 'shoes' | 'acc' | 'point' | 'bg';
+type Tab = 'who' | 'face' | 'hair' | 'top' | 'bottom' | 'dress' | 'outer' | 'shoes' | 'acc' | 'point' | 'make' | 'bg';
 const TABS: [Tab, string][] = [
+  ['who', 'Character'],
   ['face', 'Face'],
   ['hair', 'Hair'],
   ['top', 'Tops'],
@@ -52,8 +68,54 @@ const TABS: [Tab, string][] = [
   ['shoes', 'Shoes'],
   ['acc', 'Accessories'],
   ['point', 'Stickers ✦'],
+  ['make', 'Prints ✎'],
   ['bg', 'Backdrop'],
 ];
+
+// ---- wallet: the server's copy, shared with every panel ----
+let WALLET: Wallet = { coins: 0, owned: [], lastReward: null };
+const ownedSet = () => new Set(WALLET.owned);
+/** coins needed to keep this item, or 0 if the player already has it */
+const lockCost = (id: string) => {
+  const it = itemById(id);
+  if (!it || isStarter(id) || WALLET.owned.includes(id)) return 0;
+  return unlockCost(it);
+};
+
+// ---- community prints: fetched once, then shared ----
+let artsLoad: Promise<ArtsResponse | null> | null = null;
+const loadArts = (force = false) => {
+  if (!artsLoad || force)
+    artsLoad = fetch('/api/arts')
+      .then((r) => (r.ok ? (r.json() as Promise<ArtsResponse>) : null))
+      .then((d) => {
+        if (d) addArts([...d.top, ...d.fresh, ...d.mine]);
+        return d;
+      })
+      .catch(() => null);
+  return artsLoad;
+};
+const printUrlCache = new Map<string, string>();
+const printUrl = (px: string, bg = '#f4efe6', cell = 4) => {
+  const key = `${px}|${bg}|${cell}`;
+  const hit = printUrlCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = c.height = PRINT_SIZE * cell;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < px.length; i++) {
+    const k = PRINT_CHARS.indexOf(px[i]!);
+    if (k < 0) continue;
+    g.fillStyle = PALETTE[k]?.hex ?? '#000';
+    g.fillRect((i % PRINT_SIZE) * cell, Math.floor(i / PRINT_SIZE) * cell, cell, cell);
+  }
+  const u = c.toDataURL();
+  printUrlCache.set(key, u);
+  return u;
+};
 type GSlot = 'top' | 'bottom' | 'dress' | 'outer' | 'shoes';
 
 const toast = (t: string) => {
@@ -100,6 +162,11 @@ export const App = () => {
   const synced = useRef(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [wallet, setWalletState] = useState<Wallet>(WALLET);
+  const setWallet = (w: Wallet) => {
+    WALLET = w;
+    setWalletState(w);
+  };
 
   useEffect(() => {
     void (async () => {
@@ -113,6 +180,8 @@ export const App = () => {
           if (server) setWd((w) => (server.at > w.at ? server : w));
         }
         synced.current = true;
+        addArts(d.arts ?? []);
+        if (d.wallet) setWallet(d.wallet);
         setData(d);
         if (d.mine || d.closed) setView('runway');
       } catch (e) {
@@ -168,7 +237,7 @@ export const App = () => {
   if (view === 'confirm' && preview) {
     return (
       <div className="app">
-        <Header data={data} look={look} />
+        <Header data={data} look={look} coins={wallet.coins} />
         <div className="scroll">
           <img className="preview" src={preview} alt="Your fit" />
           <p className="note">This image will be posted as a comment from your account. Upvotes decide the winner.</p>
@@ -187,12 +256,33 @@ export const App = () => {
     );
   }
 
-  if (view === 'runway') return <Runway data={data} onEdit={() => setView('edit')} setData={setData} />;
+  const rewardPop = wallet.lastReward ? (
+    <RewardPop
+      wallet={wallet}
+      onClose={() => {
+        setWallet({ ...wallet, lastReward: null });
+        void fetch('/api/reward-seen', { method: 'POST' }).catch(() => undefined);
+      }}
+    />
+  ) : null;
 
-  return <Editor data={data} look={look} setLook={setLook} setBody={setBody} onDone={toConfirm} onRunway={() => setView('runway')} />;
+  if (view === 'runway')
+    return (
+      <>
+        <Runway data={data} wallet={wallet} onEdit={() => setView('edit')} setData={setData} />
+        {rewardPop}
+      </>
+    );
+
+  return (
+    <>
+      <Editor data={data} wallet={wallet} setWallet={setWallet} look={look} setLook={setLook} setBody={setBody} onDone={toConfirm} onRunway={() => setView('runway')} />
+      {rewardPop}
+    </>
+  );
 };
 
-const Header = ({ data, look }: { data: InitResponse; look: Look }) => {
+const Header = ({ data, look, coins }: { data: InitResponse; look: Look; coins?: number }) => {
   const checks = checkRules(look, data.info.theme);
   return (
     <div className="hdr">
@@ -200,6 +290,7 @@ const Header = ({ data, look }: { data: InitResponse; look: Look }) => {
         <span className="mark">
           <b>FIT CHECK</b>#{data.info.day} · today’s situation
         </span>
+        {coins !== undefined && <span className="coins" title="Coins: earn them on the runway, spend them on new pieces">🪙 {coins}</span>}
       </div>
       <div className="theme">{data.info.theme.title}</div>
       <div className="blurb twist">{data.info.theme.blurb}</div>
@@ -218,6 +309,8 @@ const Header = ({ data, look }: { data: InitResponse; look: Look }) => {
 
 const Editor = ({
   data,
+  wallet,
+  setWallet,
   look,
   setLook,
   setBody,
@@ -225,13 +318,50 @@ const Editor = ({
   onRunway,
 }: {
   data: InitResponse;
+  wallet: Wallet;
+  setWallet: (w: Wallet) => void;
   look: Look;
   setLook: (l: Look) => void;
   setBody: (b: Body) => void;
   onDone: (image: string) => void;
   onRunway: () => void;
 }) => {
-  const [tab, setTab] = useState<Tab>('face');
+  const [tab, setTab] = useState<Tab>('who');
+  const [, rerender] = useState(0);
+  const locked = lockedIn(look, wallet.owned);
+  const lockedCount = locked.items.length + (locked.species ? 1 : 0);
+  const [unlocking, setUnlocking] = useState(false);
+  // prints worn in the draft or browsed later: once they load, redraw the doll
+  useEffect(() => {
+    void loadArts().then(() => {
+      dollRef.current?.setLook(look);
+      rerender((n) => n + 1);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const unlockAll = async () => {
+    if (wallet.coins < locked.cost) return toast(`You need ${locked.cost - wallet.coins} more coins. Place on the runway to earn them.`);
+    setUnlocking(true);
+    try {
+      let w = wallet;
+      const todo: { kind: 'item' | 'species'; id: string }[] = [
+        ...(locked.species ? [{ kind: 'species' as const, id: locked.species.id }] : []),
+        ...locked.items.map((it) => ({ kind: 'item' as const, id: it.id })),
+      ];
+      for (const t of todo) {
+        const res = await fetch('/api/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t) });
+        const d: UnlockResponse | { message: string } = await res.json();
+        if (!res.ok || !('wallet' in d)) throw new Error('message' in d ? d.message : 'Could not unlock');
+        w = d.wallet;
+        setWallet(w);
+      }
+      toast(todo.length > 1 ? `Unlocked ${todo.length} pieces. They're yours to keep.` : 'Unlocked. It’s yours to keep.');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not unlock');
+    } finally {
+      setUnlocking(false);
+    }
+  };
   const [accFocus, setAccFocus] = useState(0);
   const [stickerFocus, setStickerFocus] = useState<number | null>(null);
   const [placing, setPlacing] = useState<StickerId | null>(null);
@@ -239,7 +369,7 @@ const Editor = ({
   const dollRef = useRef<Doll | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; moved: boolean; sticker: number } | null>(null);
   const checks = checkRules(look, data.info.theme);
-  const ready = checks.every((c) => c.ok);
+  const ready = checks.every((c) => c.ok) && lockedCount === 0;
   const firstFail = checks.find((c) => !c.ok);
 
   useEffect(() => {
@@ -301,10 +431,20 @@ const Editor = ({
 
   return (
     <div className="app">
-      <Header data={data} look={look} />
+      <Header data={data} look={look} coins={wallet.coins} />
       <div className="stage" style={{ background: BACKDROPS[look.bg] }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         <div className="doll3d" ref={hostRef} />
         <BodySwitch body={look.body ?? 'f'} setBody={setBody} />
+        {lockedCount > 0 && (
+          <div className="trybar" onPointerDown={(e) => e.stopPropagation()}>
+            <span>
+              🔒 Trying on {lockedCount === 1 ? (locked.species?.name ?? locked.items[0]?.name) : `${lockedCount} locked pieces`}
+            </span>
+            <button onClick={unlockAll} disabled={unlocking}>
+              {unlocking ? '…' : `Unlock · 🪙 ${locked.cost}`}
+            </button>
+          </div>
+        )}
         <div className="stage-hint">
           <span>{placing ? `tap the outfit to place the ${placing}` : tab === 'point' && look.stickers.length ? 'drag a sticker to move it · drag elsewhere to spin' : 'drag to spin'}</span>
         </div>
@@ -317,6 +457,7 @@ const Editor = ({
         ))}
       </div>
       <div className="panel">
+        {tab === 'who' && <CharacterPanel look={look} setLook={setLook} />}
         {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
         {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
         {(tab === 'top' || tab === 'bottom' || tab === 'dress' || tab === 'outer' || tab === 'shoes') && (
@@ -326,6 +467,7 @@ const Editor = ({
         {tab === 'point' && (
           <PointPanel look={look} setLook={setLook} focus={stickerFocus} setFocus={setStickerFocus} placing={placing} setPlacing={setPlacing} />
         )}
+        {tab === 'make' && <MakePanel />}
         {tab === 'bg' && (
           <>
             <div className="sub-h">Backdrop</div>
@@ -345,10 +487,16 @@ const Editor = ({
             </button>
           )}
           <button className="go" style={{ flex: 2 }} disabled={!ready || !!data.mine} onClick={finish}>
-            {data.mine ? 'Already posted today' : ready ? (data.entries > 0 ? 'Post the fit ▸' : 'Ready. Post the fit ▸') : 'Meet the rules'}
+            {data.mine ? 'Already posted today' : lockedCount > 0 ? 'Unlock to post' : ready ? (data.entries > 0 ? 'Post the fit ▸' : 'Ready. Post the fit ▸') : 'Meet the rules'}
           </button>
         </div>
-        {!ready && firstFail && <div className="note">Still needed: {firstFail.label}</div>}
+        {lockedCount > 0 && (
+          <div className="note">
+            Try-ons are free. To post, unlock them (🪙 {locked.cost}) or swap them out
+            {wallet.coins < locked.cost ? ` · you have 🪙 ${wallet.coins}` : ''}.
+          </div>
+        )}
+        {lockedCount === 0 && !ready && firstFail && <div className="note">Still needed: {firstFail.label}</div>}
       </div>
     </div>
   );
@@ -380,11 +528,11 @@ const iconStyle = (id: string): CSSProperties | null => {
   };
 };
 
-const Tile = ({ id, on, onClick, label, sub, price }: { id: string; on: boolean; onClick: () => void; label: string; sub?: string; price?: number }) => {
+const Tile = ({ id, on, onClick, label, sub, price, lock }: { id: string; on: boolean; onClick: () => void; label: string; sub?: string; price?: number; lock?: number }) => {
   const ic = iconStyle(id);
   return (
-    <button className={`tile ${ic ? 'pic' : 'txt'} ${on ? 'on' : ''}`} onClick={onClick} data-id={id} title={sub ? `${label}: ${sub}` : label}>
-      {price !== undefined && price > 0 && <span className="px">${price}</span>}
+    <button className={`tile ${ic ? 'pic' : 'txt'} ${on ? 'on' : ''} ${lock ? 'locked' : ''}`} onClick={onClick} data-id={id} title={sub ? `${label}: ${sub}` : label}>
+      {lock ? <span className="lk">🔒{lock}</span> : price !== undefined && price > 0 && <span className="px">${price}</span>}
       {ic && <span className="ic" style={ic} />}
       <span className="nm2">{label}</span>
       {sub && !ic && <span className="sub">{sub}</span>}
@@ -400,8 +548,8 @@ const FacePanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }
         <Tile key={id} id={id} label={name} on={(look.face ?? 'neutral') === id} onClick={() => setLook({ ...look, face: id })} />
       ))}
     </div>
-    <div className="sub-h">Skin</div>
-    <Swatches colors={SKINS} value={look.skin} onPick={(i) => i !== null && setLook({ ...look, skin: i })} />
+    <div className="sub-h">{isAnimal(look) ? 'Fur' : 'Skin'}</div>
+    <Swatches colors={isAnimal(look) ? speciesOf(look).furs : SKINS} value={look.skin} onPick={(i) => i !== null && setLook({ ...look, skin: i })} />
     <div className="sub-h">Brows</div>
     <div className="grid">
       {BROWS.map(([id, name]) => (
@@ -442,6 +590,12 @@ const HairPanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }
   const body: Body = look.body ?? 'f';
   const [other, setOther] = useState(false);
   const ids = HAIR_FOR[other ? (body === 'm' ? 'f' : 'm') : body];
+  if (isAnimal(look))
+    return (
+      <div className="card">
+        {speciesOf(look).name}s wear their fur. Hats, glasses and everything else still go on. Change the fur color in the Face tab.
+      </div>
+    );
   return (
     <>
       <div className="sub-h">Color</div>
@@ -489,12 +643,24 @@ const GarmentOptions = ({ g, onChange }: { g: Garment; onChange: (g: Garment) =>
           <div className="sub-h">Pattern</div>
           <div className="chips">
             {PATTERNS.map((p) => (
-              <button key={p} className={`chip ${g.pattern === p ? 'on' : ''}`} onClick={() => onChange({ ...g, pattern: p as Pattern })}>
+              <button key={p} className={`chip ${g.pattern === p ? 'on' : ''}`} onClick={() => {
+                  const { art: _art, ...rest } = g;
+                  void _art;
+                  onChange({ ...rest, pattern: p as Pattern });
+                }}>
                 {p === 'check' ? 'gingham' : p}
               </button>
             ))}
+            <button className={`chip ${g.pattern === 'print' ? 'on' : ''}`} onClick={() => {
+                const first = g.art ?? [...ARTS.keys()][0];
+                if (!first) return toast('No prints yet. Draw the first one in the “Make a print” tab!');
+                onChange({ ...g, pattern: 'print', art: first });
+              }}>
+              community print ✦
+            </button>
           </div>
-          {g.pattern !== 'solid' && (
+          {g.pattern === 'print' && <PrintPicker g={g} onChange={onChange} />}
+          {g.pattern !== 'solid' && g.pattern !== 'print' && (
             <>
               <div className="sub-h">Pattern color</div>
               <Swatches colors={COLORS.map((c) => c.hex)} value={g.pcolor} onPick={(i) => i !== null && onChange({ ...g, pcolor: i })} />
@@ -584,6 +750,7 @@ const GarmentPanel = ({ slot, look, setLook }: { slot: GSlot; look: Look; setLoo
             label={it.name}
             sub={it.blurb}
             on={cur?.id === it.id}
+            lock={lockCost(it.id)}
             onClick={() => set({ id: it.id, color: cur?.color ?? START_COLOR[slot], pattern: it.patternable ? (cur?.pattern ?? 'solid') : 'solid', pcolor: cur?.pcolor ?? 16, ...(slot === 'outer' && cur?.zip ? { zip: true } : {}) })}
           />
         ))}
@@ -647,7 +814,7 @@ const AccPanel = ({ look, setLook, focus, setFocus }: { look: Look; setLook: (l:
         {all
           .filter((i) => base === 'all' || i.base === base)
           .map((it) => (
-            <Tile key={it.id} id={it.id} label={it.name} sub={it.blurb} on={look.acc.some((x) => x.id === it.id)} onClick={() => wear(it.id)} />
+            <Tile key={it.id} id={it.id} label={it.name} sub={it.blurb} lock={lockCost(it.id)} on={look.acc.some((x) => x.id === it.id)} onClick={() => wear(it.id)} />
           ))}
       </div>
     </>
@@ -710,7 +877,7 @@ const PointPanel = ({
   );
 };
 
-const Runway = ({ data, onEdit, setData }: { data: InitResponse; onEdit: () => void; setData: (d: InitResponse) => void }) => {
+const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet: Wallet; onEdit: () => void; setData: (d: InitResponse) => void }) => {
   const [busy, setBusy] = useState(false);
   const refresh = async () => {
     setBusy(true);
@@ -730,7 +897,9 @@ const Runway = ({ data, onEdit, setData }: { data: InitResponse; onEdit: () => v
           <span className="mark">
             <b>FIT CHECK</b>#{data.info.day} runway
           </span>
-          <span className="cost">{data.entries} fits</span>
+          <span className="cost">
+            {data.entries} fits · 🪙 {wallet.coins}
+          </span>
         </div>
         <div className="theme">“{data.info.theme.title}”</div>
         <div className="blurb">
@@ -764,6 +933,17 @@ const Runway = ({ data, onEdit, setData }: { data: InitResponse; onEdit: () => v
           ))}
         </div>
         <p className="note">Tap a fit to open its comment and upvote it.</p>
+        <div className="card payouts">
+          <div className="mark">🪙 WHEN THE RUNWAY CLOSES</div>
+          <div className="pay-row">
+            {REWARD_TABLE.map(([k, v]) => (
+              <span key={k}>
+                <b>{v}</b> {k}
+              </span>
+            ))}
+          </div>
+          <div className="blurb">Spend coins on locked pieces and animals. Make a print: you earn 🪙 5 each time someone posts a fit wearing it.</div>
+        </div>
       </div>
       <div className="foot">
         <div className="row">
@@ -785,6 +965,196 @@ const Runway = ({ data, onEdit, setData }: { data: InitResponse; onEdit: () => v
           {data.me.streak > 1 ? `🔥 ${data.me.streak}-day streak · ` : ''}
           {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}new theme daily at 00:05 UTC
         </div>
+      </div>
+    </div>
+  );
+};
+
+// ---- Character: human or an unlockable animal ----
+const CharacterPanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }) => {
+  const cur = look.species ?? 'human';
+  const pick = (id: Species) => {
+    if (id === cur) return;
+    // fur and skin palettes differ in length: start each character on its first color
+    const { species: _s, ...rest } = look;
+    void _s;
+    setLook(id === 'human' ? { ...rest, skin: 1 } : { ...rest, species: id, skin: 0 });
+  };
+  const owned = ownedSet();
+  return (
+    <>
+      <div className="sub-h">Who walks the runway today? · try any, unlock to post</div>
+      <div className="grid">
+        {SPECIES.map((sp) => {
+          const lock = sp.cost > 0 && !owned.has(speciesKey(sp.id)) ? sp.cost : 0;
+          return (
+            <button key={sp.id} className={`tile txt species ${cur === sp.id ? 'on' : ''} ${lock ? 'locked' : ''}`} onClick={() => pick(sp.id)}>
+              {lock ? <span className="lk">🔒{lock}</span> : null}
+              <span className="sp-dot" style={{ background: sp.furs[0] ?? SKINS[1] }} />
+              <span className="nm2">{sp.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="note" style={{ textAlign: 'left' }}>
+        Girl / Guy (top left) sets the body shape for every character. Animals keep all clothes, hats and stickers.
+      </p>
+    </>
+  );
+};
+
+// ---- picking a community print for a garment ----
+const PrintPicker = ({ g, onChange }: { g: Garment; onChange: (g: Garment) => void }) => {
+  const [arts, setArts] = useState<ArtsResponse | null>(null);
+  const [tab, setTab] = useState<'top' | 'fresh' | 'mine'>('top');
+  useEffect(() => {
+    void loadArts().then(setArts);
+  }, []);
+  const list = arts ? arts[tab] : [];
+  return (
+    <>
+      <div className="chips" style={{ margin: '8px 0 6px' }}>
+        {(['top', 'fresh', 'mine'] as const).map((t) => (
+          <button key={t} className={`chip ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>
+            {t === 'top' ? 'Most worn' : t === 'fresh' ? 'New' : 'Mine'}
+          </button>
+        ))}
+      </div>
+      {!arts && <div className="muted">Loading prints…</div>}
+      {arts && list.length === 0 && <div className="muted">{tab === 'mine' ? 'Draw one in the “Make a print” tab.' : 'No prints yet. Be the first: “Make a print” tab.'}</div>}
+      <div className="grid prints">
+        {list.map((a) => (
+          <button key={a.id} className={`tile print ${g.art === a.id ? 'on' : ''}`} onClick={() => onChange({ ...g, pattern: 'print', art: a.id })} title={`${a.name} by u/${a.by}`}>
+            <img src={printUrl(a.px, PALETTE[g.color]?.hex)} alt="" />
+            <span className="nm">{a.name}</span>
+            <span className="by">u/{a.by} · {a.uses}×</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+};
+
+// ---- Make a print: a 12x12 pixel editor that publishes to everyone ----
+const blankPx = () => '.'.repeat(PRINT_SIZE * PRINT_SIZE);
+const MakePanel = () => {
+  const [px, setPx] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('fitcheck-print') ?? blankPx();
+    } catch {
+      return blankPx();
+    }
+  });
+  const [ink, setInk] = useState<string>('0');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<ArtDef[]>([]);
+  const painting = useRef(false);
+  useEffect(() => {
+    void loadArts().then((d) => d && setMine(d.mine));
+  }, []);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('fitcheck-print', px);
+    } catch {
+      // ignore
+    }
+  }, [px]);
+  const paint = (i: number) => setPx((cur) => (cur[i] === ink ? cur : cur.slice(0, i) + ink + cur.slice(i + 1)));
+  const fromPoint = (e: RPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const c = Math.floor(((e.clientX - r.left) / r.width) * PRINT_SIZE);
+    const row = Math.floor(((e.clientY - r.top) / r.height) * PRINT_SIZE);
+    if (c < 0 || row < 0 || c >= PRINT_SIZE || row >= PRINT_SIZE) return;
+    paint(row * PRINT_SIZE + c);
+  };
+  const publish = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, px }) });
+      const d: ArtCreateResponse | { message: string } = await res.json();
+      if (!res.ok || !('art' in d)) throw new Error('message' in d ? d.message : 'Could not publish');
+      addArts([d.art]);
+      setMine((m) => [d.art, ...m]);
+      void loadArts(true);
+      setName('');
+      toast('Published! Everyone can wear it now. You earn 🪙 5 each time someone posts a fit in it.');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not publish');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="make">
+      <div className="sub-h">Draw a 12×12 print · it tiles across the fabric</div>
+      <div className="make-row">
+        <div
+          className="pixgrid"
+          onPointerDown={(e) => {
+            painting.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            fromPoint(e);
+          }}
+          onPointerMove={(e) => painting.current && fromPoint(e)}
+          onPointerUp={() => (painting.current = false)}
+        >
+          {[...px].map((c, i) => (
+            <span key={i} style={{ background: c === '.' ? undefined : PALETTE[PRINT_CHARS.indexOf(c)]?.hex }} />
+          ))}
+        </div>
+        <div className="make-side">
+          <div className="tiled" style={{ backgroundImage: `url(${printUrl(px, '#f4efe6', 3)})` }} />
+          <span className="muted">preview on fabric</span>
+        </div>
+      </div>
+      <div className="swatches" style={{ marginTop: 8 }}>
+        <button className={`sw off ${ink === '.' ? 'on' : ''}`} onClick={() => setInk('.')} aria-label="eraser" title="Eraser: lets the garment color show" />
+        {PALETTE.map((c, i) => (
+          <button key={c.hex} className={`sw ${ink === PRINT_CHARS[i] ? 'on' : ''}`} style={{ background: c.hex }} onClick={() => setInk(PRINT_CHARS[i]!)} aria-label={c.name} />
+        ))}
+      </div>
+      <div className="make-row" style={{ marginTop: 10, alignItems: 'center' }}>
+        <input className="namebox" value={name} maxLength={24} placeholder="Name it (e.g. Tiny pigeons)" onChange={(e) => setName(e.target.value)} />
+        <button className="chip" onClick={() => setPx(blankPx())}>
+          Clear
+        </button>
+        <button className="chip on" disabled={busy || name.trim().length < 2 || !/[^.]/.test(px)} onClick={publish}>
+          {busy ? '…' : 'Publish'}
+        </button>
+      </div>
+      {mine.length > 0 && (
+        <>
+          <div className="sub-h">Your prints · worn in {mine.reduce((a, m) => a + m.uses, 0)} fits</div>
+          <div className="grid prints">
+            {mine.map((a) => (
+              <div key={a.id} className="tile print">
+                <img src={printUrl(a.px)} alt="" />
+                <span className="nm">{a.name}</span>
+                <span className="by">{a.uses}× worn</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+// ---- once-a-day payout card ----
+const ordinal = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? `${n}st` : n % 10 === 2 && n % 100 !== 12 ? `${n}nd` : n % 10 === 3 && n % 100 !== 13 ? `${n}rd` : `${n}th`);
+const RewardPop = ({ wallet, onClose }: { wallet: Wallet; onClose: () => void }) => {
+  const r = wallet.lastReward!;
+  return (
+    <div className="pop" onClick={onClose}>
+      <div className="pop-card" onClick={(e) => e.stopPropagation()}>
+        <div className="mark">FIT CHECK #{r.day} · RUNWAY CLOSED</div>
+        <div className="pop-rank">{r.rank <= 3 ? ['👑', '🥈', '🥉'][r.rank - 1] : '✦'} {ordinal(r.rank)} of {r.of}</div>
+        <div className="pop-coins">+🪙 {r.coins}</div>
+        <div className="blurb">You now have 🪙 {wallet.coins}. Spend it on locked pieces or a new character.</div>
+        <button className="go" onClick={onClose}>
+          Nice
+        </button>
       </div>
     </div>
   );

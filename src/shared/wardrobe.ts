@@ -14,7 +14,8 @@ export type Slot =
   | 'shoes'
   | 'acc';
 
-export type Pattern = 'solid' | 'stripes' | 'dots' | 'check' | 'flowers' | 'zigzag';
+/** 'print' = a community-made pixel print; the garment then carries `art` (the print id). */
+export type Pattern = 'solid' | 'stripes' | 'dots' | 'check' | 'flowers' | 'zigzag' | 'print';
 export const PATTERNS: Pattern[] = ['solid', 'stripes', 'dots', 'check', 'flowers', 'zigzag'];
 
 export type ItemDef = {
@@ -148,6 +149,7 @@ export const ITEMS: ItemDef[] = (CATALOG as RawItem[]).map(toItem);
 /** Replace the catalog in place (used by the Studio for live editing). */
 export const setCatalog = (raw: RawItem[]) => {
   ITEMS.splice(0, ITEMS.length, ...raw.map(toItem));
+  starter = null;
 };
 export { parseParams };
 
@@ -156,11 +158,13 @@ export type StickerId = (typeof STICKERS)[number];
 
 export const itemById = (id: string) => ITEMS.find((i) => i.id === id);
 
-export type Garment = { id: string; color: number; pattern: Pattern; pcolor: number; zip?: boolean };
+export type Garment = { id: string; color: number; pattern: Pattern; pcolor: number; zip?: boolean; art?: string };
 export type Placed = { s: StickerId; p: [number, number, number]; n: [number, number, number]; k: number; c: number };
 
 export type Look = {
   body?: Body;
+  /** human (default) or one of the unlockable animals; `skin` then picks a fur color */
+  species?: Species;
   skin: number;
   hair: string;
   hairColor: number;
@@ -342,7 +346,8 @@ const validGarment = (g: unknown, slot: Slot): g is Garment => {
     it.slot === slot &&
     inRange(o['color'], COLORS.length) &&
     inRange(o['pcolor'], COLORS.length) &&
-    PATTERNS.includes(o['pattern'] as Pattern) &&
+    (PATTERNS.includes(o['pattern'] as Pattern) || (o['pattern'] === 'print' && isArtId(o['art']))) &&
+    (o['art'] === undefined || isArtId(o['art'])) &&
     (o['zip'] === undefined || typeof o['zip'] === 'boolean')
   );
 };
@@ -352,7 +357,11 @@ export const validateLook = (x: unknown): Look | null => {
   if (!x || typeof x !== 'object') return null;
   const l = x as Record<string, unknown>;
   const slotOk = (k: 'top' | 'bottom' | 'dress' | 'outer' | 'shoes') => l[k] === null || validGarment(l[k], k);
-  if (!inRange(l['skin'], SKINS.length) || !inRange(l['hairColor'], HAIR_COLORS.length) || !inRange(l['lips'], LIP_COLORS.length) || !inRange(l['bg'], BACKDROPS.length)) return null;
+  const sp = l['species'] === undefined ? 'human' : l['species'];
+  const spec = SPECIES.find((x) => x.id === sp);
+  if (!spec) return null;
+  if (!inRange(l['skin'], spec.id === 'human' ? SKINS.length : spec.furs.length)) return null;
+  if (!inRange(l['hairColor'], HAIR_COLORS.length) || !inRange(l['lips'], LIP_COLORS.length) || !inRange(l['bg'], BACKDROPS.length)) return null;
   if (l['face'] !== undefined && !FACES.some(([id]) => id === l['face'])) return null;
   if (!HAIRS.some(([id]) => id === l['hair']) || !BROWS.some(([id]) => id === l['brows'])) return null;
   if (!(l['shadow'] === null || inRange(l['shadow'], SHADOW_COLORS.length))) return null;
@@ -400,3 +409,101 @@ export const validateWardrobe = (x: unknown): Wardrobe | null => {
   const at = typeof o['at'] === 'number' && Number.isFinite(o['at']) ? o['at'] : 0;
   return { body, looks: { f, m }, at };
 };
+
+// ---------------- Characters: humans and unlockable animals ----------------
+
+export type Species = 'human' | 'cat' | 'dog' | 'bunny' | 'bear' | 'fox' | 'panda' | 'frog' | 'gorilla';
+export type SpeciesDef = {
+  id: Species;
+  name: string;
+  /** unlock cost in coins (0 = free) */
+  cost: number;
+  /** fur colors; `look.skin` indexes into this for animals */
+  furs: string[];
+  /** muzzle / belly color */
+  muzzle: string;
+};
+export const SPECIES: SpeciesDef[] = [
+  { id: 'human', name: 'Human', cost: 0, furs: [], muzzle: '' },
+  { id: 'cat', name: 'Cat', cost: 120, furs: ['#f2a65a', '#8d8f99', '#2f2b2b', '#f4ede2', '#c98b5b'], muzzle: '#fbf3e6' },
+  { id: 'dog', name: 'Dog', cost: 120, furs: ['#c98b52', '#f1dfc0', '#5a3c2a', '#2f2b2b', '#e8e0d4'], muzzle: '#fbf0dc' },
+  { id: 'bunny', name: 'Bunny', cost: 150, furs: ['#f6f0e8', '#d8c3ad', '#9b8e86', '#f3c9cf'], muzzle: '#ffffff' },
+  { id: 'bear', name: 'Bear', cost: 200, furs: ['#8a5a3b', '#4a3326', '#d9b48a', '#f2efe9'], muzzle: '#e8cfa8' },
+  { id: 'frog', name: 'Frog', cost: 200, furs: ['#7cc36a', '#4f9e5a', '#c9d96b', '#6fb6c9'], muzzle: '#eaf3c8' },
+  { id: 'fox', name: 'Fox', cost: 250, furs: ['#e8742c', '#c9562b', '#d9d4cc', '#3a3330'], muzzle: '#fbf5ec' },
+  { id: 'panda', name: 'Panda', cost: 300, furs: ['#f6f3ee'], muzzle: '#ffffff' },
+  { id: 'gorilla', name: 'Gorilla', cost: 400, furs: ['#3a3634', '#5b5450', '#8a7f78'], muzzle: '#a8968a' },
+];
+export const speciesOf = (l: Pick<Look, 'species'>): SpeciesDef => SPECIES.find((x) => x.id === (l.species ?? 'human')) ?? SPECIES[0]!;
+export const isAnimal = (l: Pick<Look, 'species'>) => (l.species ?? 'human') !== 'human';
+/** the color used for skin (humans) or fur (animals) */
+export const skinOf = (l: Pick<Look, 'species' | 'skin'>): string => {
+  const sp = speciesOf(l);
+  return sp.id === 'human' ? (SKINS[l.skin] ?? SKINS[0]!) : (sp.furs[l.skin] ?? sp.furs[0]!);
+};
+
+// ---------------- Coins & unlocks ----------------
+// Every player starts with the cheaper half of each rack. Placing on the runway earns coins,
+// coins unlock the rest of the rack and the animals. Try-ons are always free.
+
+export const WELCOME_COINS = 100;
+export const STARTER_PER_SLOT = 25;
+let starter: Set<string> | null = null;
+const starterSet = () => {
+  if (starter) return starter;
+  const bySlot = new Map<Slot, ItemDef[]>();
+  for (const it of ITEMS) bySlot.set(it.slot, [...(bySlot.get(it.slot) ?? []), it]);
+  starter = new Set();
+  for (const list of bySlot.values()) {
+    [...list].sort((a, b) => a.price - b.price || a.id.localeCompare(b.id)).slice(0, STARTER_PER_SLOT).forEach((it) => starter!.add(it.id));
+  }
+  return starter;
+};
+export const isStarter = (id: string) => starterSet().has(id);
+export const unlockCost = (it: ItemDef) => it.price * 3;
+export const speciesKey = (s: Species) => `sp:${s}`;
+
+/** Daily runway rewards, by final rank (1-based). Everyone who posted gets something. */
+export const rewardFor = (rank: number): number => (rank === 1 ? 300 : rank === 2 ? 200 : rank === 3 ? 150 : rank <= 10 ? 80 : 30);
+export const REWARD_TABLE: [string, number][] = [
+  ['1st', 300],
+  ['2nd', 200],
+  ['3rd', 150],
+  ['4th–10th', 80],
+  ['Everyone who posts', 30],
+];
+/** coins a print's maker earns each time someone else posts a fit wearing it */
+export const ROYALTY = 5;
+
+export type Locked = { items: ItemDef[]; species: SpeciesDef | null; cost: number };
+/** what in this look the player has not unlocked yet (owned = item ids and `sp:<species>` keys) */
+export const lockedIn = (l: Look, owned: Iterable<string>): Locked => {
+  const have = new Set(owned);
+  const items = [...new Map(garmentsOf(l).map((g) => [g.id, itemById(g.id)])).values()].filter(
+    (it): it is ItemDef => !!it && !isStarter(it.id) && !have.has(it.id)
+  );
+  const sp = speciesOf(l);
+  const species = sp.cost > 0 && !have.has(speciesKey(sp.id)) ? sp : null;
+  return { items, species, cost: items.reduce((a, it) => a + unlockCost(it), 0) + (species?.cost ?? 0) };
+};
+
+// ---------------- Community prints (player-made assets) ----------------
+// A print is a 12x12 pixel tile drawn in the garment palette. Anyone can publish one;
+// anyone can wear it on a top, bottom, dress, outerwear piece, bag, hat or scarf.
+
+export const PRINT_SIZE = 12;
+/** one char per pixel: '.' = see-through to the garment color, '0'-'9','a'-'i' = COLORS index */
+export const PRINT_CHARS = '0123456789abcdefghi';
+export type ArtDef = { id: string; name: string; by: string; px: string; uses: number; at: number };
+export const isArtId = (x: unknown): x is string => typeof x === 'string' && /^p[0-9a-z]{3,16}$/.test(x);
+export const validPx = (px: unknown): px is string =>
+  typeof px === 'string' && px.length === PRINT_SIZE * PRINT_SIZE && [...px].every((c) => c === '.' || PRINT_CHARS.includes(c)) && /[^.]/.test(px);
+export const cleanArtName = (x: unknown): string | null => {
+  if (typeof x !== 'string') return null;
+  const t = x.replace(/[^\w '’!?&-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return t.length >= 2 ? t : null;
+};
+/** client-side registry of prints the doll can draw (filled from /api/arts) */
+export const ARTS = new Map<string, ArtDef>();
+export const addArts = (list: ArtDef[]) => list.forEach((a) => ARTS.set(a.id, a));
+export const artsIn = (l: Look) => [...new Set(garmentsOf(l).map((g) => (g.pattern === 'print' ? g.art : undefined)).filter((x): x is string => !!x))];

@@ -24,6 +24,13 @@ Players dress a chibi 3D avatar for the situation, pick how today is going for t
 ## Art
 The avatar is a chibi (about 2.3 heads tall), toon-shaded figure with ink outlines and an idle bounce, built with three.js. The head has 8 expressions. All 300 garments are generated from catalog parameters (fit, length, sleeve, neckline, leg shape…), so there are no hand-modelled meshes, and adding an item takes one data row. See [ASSETS.md](ASSETS.md).
 
+
+## Coins, animals and community prints
+- **Coins.** When a runway closes, every fit on it gets paid by final rank: 1st 300, 2nd 200, 3rd 150, 4th–10th 80, everyone else who posted 30. New players start with 100. A card shows yesterday's payout once.
+- **Unlocks.** The cheaper half of each rack (25 per category) is free. Everything else costs 3× its catalog price. Try-ons are always free; a locked piece only has to be unlocked to post. The server re-checks ownership on submit.
+- **Animals.** Cat, Dog, Bunny, Bear, Frog, Fox, Panda and Gorilla (120–400 coins). They wear every garment, hat and sticker; the Face tab switches skin tones for fur colors. Girl/Guy still sets the body shape.
+- **Community prints (player-made assets).** The *Prints* tab is a 12×12 pixel editor in the garment palette. Published prints show up for everyone under *community print ✦* on any patternable piece. The maker earns 5 coins the first time each other player posts a fit wearing it that day. 3 new prints per player per day.
+
 ## Tech
 Devvit Web · React 19 · three.js · Hono · Redis · media uploads · scheduler.
 ```

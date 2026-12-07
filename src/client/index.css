@@ -144,9 +144,9 @@ button {
 
 /* tabs + panel */
 .tabs {
-  /* all ten tabs visible at once: 5 x 2 grid, nothing hidden off-screen */
+  /* all twelve tabs visible at once: 6 x 2 grid, nothing hidden off-screen */
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   border-top: 2px solid var(--ink);
   border-bottom: 1.5px solid var(--ink);
   background: var(--paper-2);
@@ -166,10 +166,10 @@ button {
   border-bottom: 1px solid rgba(43, 33, 28, 0.18);
   color: var(--ink);
 }
-.tab:nth-child(5n) {
+.tab:nth-child(6n) {
   border-right: 0;
 }
-.tab:nth-child(n + 6) {
+.tab:nth-child(n + 7) {
   border-bottom: 0;
 }
 .tab.on {
@@ -535,4 +535,165 @@ button {
   min-height: 78px;
   align-items: center;
   justify-content: center;
+}
+
+/* ---- coins, locks, characters, prints ---- */
+.coins {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--yellow);
+  border: 1.5px solid var(--ink);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.tile .lk {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--yellow);
+  padding: 0 3px;
+  z-index: 1;
+}
+.tile.locked .ic {
+  opacity: 0.55;
+}
+.trybar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  padding: 5px 6px 5px 10px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  z-index: 3;
+}
+.trybar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trybar button {
+  border: 2px solid var(--ink);
+  background: var(--yellow);
+  font-weight: 700;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.tile.species .sp-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  margin-bottom: 4px;
+}
+.tile.print {
+  height: 92px;
+  padding: 3px;
+}
+.tile.print img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 1px solid var(--ink);
+}
+.tile.print .by {
+  font-family: var(--mono);
+  font-size: 8.5px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+}
+.make-row {
+  display: flex;
+  gap: 10px;
+}
+.pixgrid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  width: min(56vw, 210px);
+  aspect-ratio: 1;
+  border: 2px solid var(--ink);
+  background-color: #fff;
+  background-image: linear-gradient(45deg, #eee 25%, transparent 25%, transparent 75%, #eee 75%), linear-gradient(45deg, #eee 25%, transparent 25%, transparent 75%, #eee 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  touch-action: none;
+  flex: none;
+}
+.pixgrid span {
+  border-right: 1px solid rgba(43, 33, 28, 0.08);
+  border-bottom: 1px solid rgba(43, 33, 28, 0.08);
+}
+.make-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.tiled {
+  flex: 1;
+  min-height: 90px;
+  border: 2px solid var(--ink);
+  background-size: 36px 36px;
+  image-rendering: pixelated;
+}
+.namebox {
+  flex: 1;
+  min-width: 0;
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.payouts .pay-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.pop {
+  position: fixed;
+  inset: 0;
+  background: rgba(43, 33, 28, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+}
+.pop-card {
+  width: min(86vw, 340px);
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+.pop-rank {
+  font-style: italic;
+  font-size: 26px;
+}
+.pop-coins {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 30px;
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  align-self: center;
+  padding: 2px 14px;
 }

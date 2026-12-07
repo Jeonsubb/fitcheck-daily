@@ -102,3 +102,12 @@ Redis keys: `fc:{day}:entries|scores|refreshed|winner|lock`, `fc:user:{u}`, `fc:
 - `postprocessing` (pmndrs): SMAA/FXAA, edge detection, Outline. Or three's built-ins: `three/addons/postprocessing/SMAAPass.js`, `OutlinePass.js`.
 - `three/addons/effects/OutlineEffect.js` — standard hull outlines.
 - Blender route: Grease Pencil **Line Art** modifier to bake hand-drawn-looking lines, or Freestyle for a separate 2D line layer.
+
+
+## 6. Coins, animals, community prints (added 2026-12-07 by Jeonsubb's side)
+- `wardrobe.ts`: `SPECIES` (human + 8 animals, cost, fur palette, muzzle), `Look.species?`, `skinOf(look)` (skin or fur), `isStarter` (25 cheapest per slot are free), `unlockCost = price × 3`, `rewardFor(rank)`, `lockedIn(look, owned)`, prints: `PRINT_SIZE` 12, `PRINT_CHARS`, `ArtDef`, `ARTS` registry, `Garment.art` + pattern `'print'`.
+- `doll.ts`: `addAnimalEars`, `addTail`, animal face markings/nose/whiskers in `addHead` (large face discs use `RingGeometry(…, 8 rings)` so they don't sag under the skin), `printTexture` (nearest-filtered 12×12 tile), `addBody(…, limbs)` for panda limbs. Animals skip `addHair`.
+- Server (`game.ts`): Redis `fc:wallet:{u}` (coins, welcomed, lastReward), `fc:owned:{u}` (item ids, `sp:<species>`), `fc:{day}:rewards`, `fc:{day}:royalty`, `fc:art:{id}`, `fc:arts:top|new`, `fc:arts:by:{u}`, `fc:{day}:artcount`. `resolveDay` pays the whole runway (idempotent per user). `submitFit` rejects locked pieces and removed prints, then pays royalties.
+- API: `POST /api/unlock {kind:'item'|'species', id}`, `POST /api/reward-seen`, `GET /api/arts`, `POST /api/art {name, px}`. `/api/init` now returns `wallet` and `arts`.
+- UI (`game.tsx`): new tabs *Character* and *Prints ✎* (12 tabs, 6×2 grid), 🔒 cost badges on tiles, try-on bar with one-tap unlock on the stage, coin chip in the header, payout card, payout table on the runway.
+- Verified with the local harness: post → bots + votes → shift a day → payout card (1st of 9, +300) → unlock Cat (400 → 280) → publish a print → wear it → post → another user posts in it → maker +5 (285).
