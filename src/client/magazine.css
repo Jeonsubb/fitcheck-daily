@@ -875,3 +875,53 @@ input:focus-visible {
     display: none;
   }
 }
+
+/* Desktop (Reddit's wide post viewer): pieces as a vertical grid, colour and options beside it,
+   and lists that stop at their ends instead of scrolling the Reddit page. Phones keep the
+   swipeable row above. */
+.gpanel,
+.gpanel > .picker,
+.gpanel > .opts {
+  display: contents;
+}
+@media (min-width: 600px) and (hover: hover) {
+  .gpanel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 20px;
+    align-items: start;
+  }
+  .gpanel > .picker,
+  .gpanel > .opts {
+    display: block;
+  }
+  /* colour and options stay in view on the right while the pieces scroll */
+  .gpanel > .opts {
+    position: sticky;
+    top: 0;
+  }
+  .gpanel > .opts .chips:first-child {
+    margin-top: 0 !important;
+  }
+  .grid.hrow,
+  .grid.hrow:has(> .tile.pic) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    overflow: visible;
+    margin: 0;
+    padding: 2px 0 4px;
+    scroll-snap-type: none;
+  }
+  .grid.hrow > .tile,
+  .grid.hrow > .tile.none {
+    width: auto;
+  }
+  .grid.hrow > .tile.none {
+    min-height: 60px;
+  }
+  .panel,
+  .scroll,
+  .rail {
+    overscroll-behavior: contain;
+  }
+}

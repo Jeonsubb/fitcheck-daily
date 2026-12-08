@@ -116,7 +116,11 @@ type Group = 'who' | 'face' | 'wear' | 'make';
 const GROUPS: { id: Group; label: string; tabs: Tab[] }[] = [
   { id: 'who', label: 'Who', tabs: ['char', 'bg'] },
   { id: 'face', label: 'Face', tabs: ['face', 'hair'] },
-  { id: 'wear', label: 'Wear', tabs: ['top', 'bottom', 'dress', 'outer', 'shoes', 'acc'] },
+  {
+    id: 'wear',
+    label: 'Wear',
+    tabs: ['top', 'bottom', 'dress', 'outer', 'shoes', 'acc'],
+  },
   { id: 'make', label: 'Prints', tabs: ['prints'] },
 ];
 const GROUP_ICON: Record<Group, string> = {
@@ -392,8 +396,8 @@ export const App = () => {
             />
           </label>
           <p className="note">
-            Tapping Post puts this picture in the comments of today’s post,
-            from your account. Upvotes there decide the winner.
+            Tapping Post puts this picture in the comments of today’s post, from
+            your account. Upvotes there decide the winner.
           </p>
         </div>
         <div className="foot">
@@ -515,8 +519,8 @@ const Intro = ({
           <li>Post early, or at 0:00 your fit goes out as it is.</li>
           <li>Everyone’s fits walk the runway. Upvotes pick today’s crown.</li>
           <li>
-            Every fit earns coins when the runway closes (1st 300, 2nd 200,
-            3rd 150). Coins buy animal characters. Clothes are always free.
+            Every fit earns coins when the runway closes (1st 300, 2nd 200, 3rd
+            150). Coins buy animal characters. Clothes are always free.
           </li>
         </ol>
         <p className="note">
@@ -784,57 +788,57 @@ const Editor = ({
         </div>
       </div>
       <div className="sheet">
-      <div className="rail" role="tablist">
-        {group.tabs.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? 'on' : ''}
-            onClick={() => setTab(t)}
-          >
-            {tabLabel(t)}
-          </button>
-        ))}
-      </div>
-      <div className="panel">
-        {tab === 'char' && (
-          <CharPanel look={look} setLook={setLook} owned={wallet.owned} />
-        )}
-        {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
-        {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
-        {(tab === 'top' ||
-          tab === 'bottom' ||
-          tab === 'dress' ||
-          tab === 'outer' ||
-          tab === 'shoes') && (
-          <GarmentPanel key={tab} slot={tab} look={look} setLook={setLook} />
-        )}
-        {tab === 'acc' && (
-          <AccPanel
-            look={look}
-            setLook={setLook}
-            focus={accFocus}
-            setFocus={setAccFocus}
-          />
-        )}
-        {tab === 'prints' && <PrintsPanel look={look} setLook={setLook} />}
-        {tab === 'bg' && (
-          <>
-            <div className="sub-h">Backdrop</div>
-            <div className="swatches">
-              {BACKDROPS.map((c, i) => (
-                <button
-                  key={c}
-                  className={`sw ${look.bg === i ? 'on' : ''}`}
-                  style={{ background: c }}
-                  onClick={() => setLook({ ...look, bg: i })}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+        <div className="rail" role="tablist">
+          {group.tabs.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              className={tab === t ? 'on' : ''}
+              onClick={() => setTab(t)}
+            >
+              {tabLabel(t)}
+            </button>
+          ))}
+        </div>
+        <div className="panel">
+          {tab === 'char' && (
+            <CharPanel look={look} setLook={setLook} owned={wallet.owned} />
+          )}
+          {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
+          {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
+          {(tab === 'top' ||
+            tab === 'bottom' ||
+            tab === 'dress' ||
+            tab === 'outer' ||
+            tab === 'shoes') && (
+            <GarmentPanel key={tab} slot={tab} look={look} setLook={setLook} />
+          )}
+          {tab === 'acc' && (
+            <AccPanel
+              look={look}
+              setLook={setLook}
+              focus={accFocus}
+              setFocus={setAccFocus}
+            />
+          )}
+          {tab === 'prints' && <PrintsPanel look={look} setLook={setLook} />}
+          {tab === 'bg' && (
+            <>
+              <div className="sub-h">Backdrop</div>
+              <div className="swatches">
+                {BACKDROPS.map((c, i) => (
+                  <button
+                    key={c}
+                    className={`sw ${look.bg === i ? 'on' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => setLook({ ...look, bg: i })}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
       <div className="foot">
         <div className="row">
@@ -1103,7 +1107,9 @@ const RewardCard = ({
     (sp) => sp.cost > 0 && !wallet.owned.includes(sp.id)
   ).sort((a, b) => a.cost - b.cost)[0];
   const ord = (n: number) =>
-    n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th');
+    n +
+    (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ??
+      'th');
   return (
     <div className="reward" role="dialog" aria-label="Runway payout">
       <div className="reward-card">
@@ -1253,18 +1259,22 @@ const GarmentOptions = ({
       )}
       {it &&
         (it.twoTone ||
-          (it.patternable && g.pattern !== 'solid' && g.pattern !== 'print')) && (
-        <>
-          <div className="sub-h">
-            {g.pattern !== 'solid' && g.pattern !== 'print' ? 'Pattern color' : 'Accent color'}
-          </div>
-          <Swatches
-            colors={COLORS.map((c) => c.hex)}
-            value={g.pcolor}
-            onPick={(i) => i !== null && onChange({ ...g, pcolor: i })}
-          />
-        </>
-      )}
+          (it.patternable &&
+            g.pattern !== 'solid' &&
+            g.pattern !== 'print')) && (
+          <>
+            <div className="sub-h">
+              {g.pattern !== 'solid' && g.pattern !== 'print'
+                ? 'Pattern color'
+                : 'Accent color'}
+            </div>
+            <Swatches
+              colors={COLORS.map((c) => c.hex)}
+              value={g.pcolor}
+              onPick={(i) => i !== null && onChange({ ...g, pcolor: i })}
+            />
+          </>
+        )}
     </>
   );
 };
@@ -1366,68 +1376,73 @@ const GarmentPanel = ({
   );
   const items = all.filter((i) => base === 'all' || i.base === base);
   return (
-    <>
-      <BodyFilter body={body} all={everything} setAll={setEverything} />
-      <div className="sub-h">
-        {slot === 'dress'
-          ? 'Dresses, jumpsuits & sets (replace top + bottom)'
-          : `Pick one · ${all.length} styles`}
-      </div>
-      <BaseFilter items={all} value={base} onPick={setBase} />
-      {/* pieces first as one swipeable row, then colour and options for the one you're wearing */}
-      <div className="grid hrow">
-        <button
-          className={`tile txt none ${cur ? '' : 'on'}`}
-          onClick={() => set(null)}
-        >
-          none
-        </button>
-        {items.map((it) => (
-          <Tile
-            key={it.id}
-            id={it.id}
-            label={it.name}
-            sub={it.blurb}
-            on={cur?.id === it.id}
-            onClick={() => {
-              // statement pieces bring their own colours; plain pieces keep what you had on,
-              // unless that was a statement piece's signature look
-              const sig = signature(it);
-              const keep =
-                cur && !Object.keys(signature(itemById(cur.id))).length
-                  ? cur
-                  : null;
-              set({
-                id: it.id,
-                color: sig.color ?? keep?.color ?? START_COLOR[slot],
-                pattern: it.patternable
-                  ? (sig.pattern ?? keep?.pattern ?? 'solid')
-                  : 'solid',
-                pcolor: sig.pcolor ?? keep?.pcolor ?? 16,
-                ...(slot === 'outer' && cur?.zip ? { zip: true } : {}),
-              });
-            }}
-          />
-        ))}
-      </div>
-      {cur && slot === 'outer' && !itemById(cur.id)?.p['cape'] && (
-        <div className="chips" style={{ marginTop: 12 }}>
-          <button
-            className={`chip ${!cur.zip ? 'on' : ''}`}
-            onClick={() => set({ ...cur, zip: false })}
-          >
-            Worn open
-          </button>
-          <button
-            className={`chip ${cur.zip ? 'on' : ''}`}
-            onClick={() => set({ ...cur, zip: true })}
-          >
-            Zipped / buttoned
-          </button>
+    <div className="gpanel">
+      <div className="picker">
+        <BodyFilter body={body} all={everything} setAll={setEverything} />
+        <div className="sub-h">
+          {slot === 'dress'
+            ? 'Dresses, jumpsuits & sets (replace top + bottom)'
+            : `Pick one · ${all.length} styles`}
         </div>
-      )}
-      {cur && <GarmentOptions g={cur} onChange={set} />}
-    </>
+        <BaseFilter items={all} value={base} onPick={setBase} />
+        {/* pieces first as one swipeable row, then colour and options for the one you're wearing */}
+        <div className="grid hrow">
+          <button
+            className={`tile txt none ${cur ? '' : 'on'}`}
+            onClick={() => set(null)}
+          >
+            none
+          </button>
+          {items.map((it) => (
+            <Tile
+              key={it.id}
+              id={it.id}
+              label={it.name}
+              sub={it.blurb}
+              on={cur?.id === it.id}
+              onClick={() => {
+                // statement pieces bring their own colours; plain pieces keep what you had on,
+                // unless that was a statement piece's signature look
+                const sig = signature(it);
+                const keep =
+                  cur && !Object.keys(signature(itemById(cur.id))).length
+                    ? cur
+                    : null;
+                set({
+                  id: it.id,
+                  color: sig.color ?? keep?.color ?? START_COLOR[slot],
+                  pattern: it.patternable
+                    ? (sig.pattern ?? keep?.pattern ?? 'solid')
+                    : 'solid',
+                  pcolor: sig.pcolor ?? keep?.pcolor ?? 16,
+                  ...(slot === 'outer' && cur?.zip ? { zip: true } : {}),
+                });
+              }}
+            />
+          ))}
+        </div>
+      </div>
+      {/* phones: options under the row; desktop: options beside the vertical grid */}
+      <div className="opts">
+        {cur && slot === 'outer' && !itemById(cur.id)?.p['cape'] && (
+          <div className="chips" style={{ marginTop: 12 }}>
+            <button
+              className={`chip ${!cur.zip ? 'on' : ''}`}
+              onClick={() => set({ ...cur, zip: false })}
+            >
+              Worn open
+            </button>
+            <button
+              className={`chip ${cur.zip ? 'on' : ''}`}
+              onClick={() => set({ ...cur, zip: true })}
+            >
+              Zipped / buttoned
+            </button>
+          </div>
+        )}
+        {cur && <GarmentOptions g={cur} onChange={set} />}
+      </div>
+    </div>
   );
 };
 
@@ -1584,7 +1599,9 @@ const Runway = ({
       if (!res.ok) throw new Error();
       toast(`Joined r/${data.subreddit}. Tomorrow’s situation will find you.`);
     } catch {
-      toast(`Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`);
+      toast(
+        `Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`
+      );
     }
   };
   const refresh = async () => {
@@ -1807,7 +1824,6 @@ const FitViewer = ({
   );
 };
 
-
 // ---- community prints: player-made 12x12 pixel patterns anyone can wear ----
 // The doll draws prints from the shared ARTS registry; components that show prints re-render
 // when new ones arrive (from /api/init, /api/runway, /api/arts or a publish).
@@ -1968,7 +1984,9 @@ const PrintsPanel = ({
   const [px, setPx] = useState<string>(() => {
     try {
       const saved = window.localStorage.getItem(PX_KEY);
-      return saved && saved.length === PRINT_SIZE * PRINT_SIZE ? saved : blankPx();
+      return saved && saved.length === PRINT_SIZE * PRINT_SIZE
+        ? saved
+        : blankPx();
     } catch {
       return blankPx();
     }
@@ -1990,7 +2008,9 @@ const PrintsPanel = ({
   }, [px]);
   const ch = ink === null ? '.' : (PRINT_CHARS[ink] ?? '.');
   const paint = (i: number) =>
-    setPx((cur) => (cur[i] === ch ? cur : cur.slice(0, i) + ch + cur.slice(i + 1)));
+    setPx((cur) =>
+      cur[i] === ch ? cur : cur.slice(0, i) + ch + cur.slice(i + 1)
+    );
   const fromPoint = (e: RPointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const c = Math.floor(((e.clientX - r.left) / r.width) * PRINT_SIZE);
@@ -2003,10 +2023,13 @@ const PrintsPanel = ({
     return !!g && !!itemById(g.id)?.patternable;
   });
   const [target, setTarget] = useState<PrintSlot | null>(slots[0]?.[0] ?? null);
-  const slot = slots.some(([s]) => s === target) ? target : (slots[0]?.[0] ?? null);
+  const slot = slots.some(([s]) => s === target)
+    ? target
+    : (slots[0]?.[0] ?? null);
   const wear = (a: ArtDef) => {
     const g = slot ? look[slot] : null;
-    if (!slot || !g) return toast('Put on a top, dress, outer or bottom first.');
+    if (!slot || !g)
+      return toast('Put on a top, dress, outer or bottom first.');
     setLook({ ...look, [slot]: { ...g, pattern: 'print', art: a.id } });
   };
   const publish = async () => {
@@ -2095,8 +2118,8 @@ const PrintsPanel = ({
       </div>
       {mine.length > 0 && (
         <div className="sub-h">
-          Your prints · worn in {mine.reduce((a, m) => a + m.uses, 0)} fits ·
-          +{ROYALTY} coins per new wearer
+          Your prints · worn in {mine.reduce((a, m) => a + m.uses, 0)} fits · +
+          {ROYALTY} coins per new wearer
         </div>
       )}
       <div className="sub-h">Wear a print</div>
@@ -2123,6 +2146,41 @@ const PrintsPanel = ({
     </div>
   );
 };
+
+// Desktop (Reddit's post viewer): a mouse wheel over the game never scrolls the Reddit page
+// behind it. The wheel goes to the list under the pointer while it can still scroll, and stops
+// there at the top or bottom instead of chaining out of the iframe. Phones keep native scrolling.
+const DESKTOP = window.matchMedia('(min-width: 600px) and (hover: hover)');
+const canScroll = (el: Element, dy: number) => {
+  const cs = getComputedStyle(el);
+  if (
+    !/(auto|scroll)/.test(cs.overflowY) ||
+    el.scrollHeight <= el.clientHeight + 1
+  )
+    return false;
+  return dy < 0
+    ? el.scrollTop > 0
+    : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+};
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (
+      !DESKTOP.matches ||
+      e.ctrlKey ||
+      Math.abs(e.deltaY) < Math.abs(e.deltaX)
+    )
+      return;
+    for (
+      let el = e.target as Element | null;
+      el && el !== document.body;
+      el = el.parentElement
+    )
+      if (canScroll(el, e.deltaY)) return;
+    e.preventDefault();
+  },
+  { passive: false }
+);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
