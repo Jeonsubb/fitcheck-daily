@@ -2,7 +2,12 @@ import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context, reddit } from '@devvit/web/server';
 import { createDailyPost } from '../core/post';
-import { replayRound, TEST_SUBREDDIT } from '../core/game';
+import {
+  artsForModeration,
+  removeArt,
+  replayRound,
+  TEST_SUBREDDIT,
+} from '../core/game';
 import { todayNumber } from '../core/day';
 
 export const menu = new Hono();
@@ -10,10 +15,15 @@ export const menu = new Hono();
 menu.post('/post-create', async (c) => {
   try {
     const post = await createDailyPost(undefined, true);
-    return c.json<UiResponse>({ navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}` }, 200);
+    return c.json<UiResponse>(
+      {
+        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
+      },
+      200
+    );
   } catch (error) {
     console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>({ showToast: 'Failed to create post' }, 400);
+    return c.json<UiResponse>({ showToast: 'Failed to create post' }, 200);
   }
 });
 
@@ -21,13 +31,101 @@ menu.post('/post-create', async (c) => {
 menu.post('/replay', async (c) => {
   try {
     if (context.subredditName !== TEST_SUBREDDIT)
-      return c.json<UiResponse>({ showToast: 'Only available on the test subreddit' }, 200);
+      return c.json<UiResponse>(
+        { showToast: 'Only available on the test subreddit' },
+        200
+      );
     const user = await reddit.getCurrentUsername();
     if (!user) return c.json<UiResponse>({ showToast: 'Log in first' }, 200);
     await replayRound(todayNumber(), user);
-    return c.json<UiResponse>({ showToast: 'Round reset. Reload the post to play again.' }, 200);
+    return c.json<UiResponse>(
+      { showToast: 'Round reset. Reload the post to play again.' },
+      200
+    );
   } catch (error) {
     console.error(`replay: ${error}`);
-    return c.json<UiResponse>({ showToast: 'Could not reset' }, 400);
+    return c.json<UiResponse>({ showToast: 'Could not reset' }, 200);
+  }
+});
+
+// Moderators: take down a community print. The menu shows a picker; the form posts back here.
+const isMod = async () => {
+  const me = await reddit.getCurrentUser();
+  const sub = context.subredditName;
+  if (!me || !sub) return null;
+  const perms = await me.getModPermissionsForSubreddit(sub);
+  return perms.length > 0 ? me.username : null;
+};
+const day = (t: number) =>
+  new Date(t).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+
+menu.post('/prints', async (c) => {
+  try {
+    if (!(await isMod()))
+      return c.json<UiResponse>({ showToast: 'Moderators only' }, 200);
+    const arts = await artsForModeration();
+    if (!arts.length)
+      return c.json<UiResponse>({ showToast: 'No community prints yet' }, 200);
+    const options = arts.map((a) => ({
+      label:
+        `“${a.name}” by u/${a.by} · worn ${a.uses}× · ${day(a.at)} · ${a.id}`.slice(
+          0,
+          80
+        ),
+      value: a.id,
+    }));
+    return c.json<UiResponse>(
+      {
+        showForm: {
+          name: 'removePrint',
+          form: {
+            title: 'Remove a community print',
+            description:
+              'It disappears from the Prints tool. Fits already posted keep their picture.',
+            acceptLabel: 'Remove',
+            fields: [
+              {
+                type: 'select',
+                name: 'id',
+                label: 'Print',
+                options,
+                required: true,
+              },
+            ],
+          },
+        },
+      },
+      200
+    );
+  } catch (error) {
+    console.error(`prints menu: ${error}`);
+    return c.json<UiResponse>({ showToast: 'Could not load prints' }, 200);
+  }
+});
+
+export const forms = new Hono();
+forms.post('/remove-print', async (c) => {
+  try {
+    const mod = await isMod();
+    if (!mod) return c.json<UiResponse>({ showToast: 'Moderators only' }, 200);
+    const body = await c.req
+      .json<{ id?: unknown }>()
+      .catch(() => ({ id: undefined }));
+    const r = await removeArt(body.id, mod);
+    if (r === 'bad')
+      return c.json<UiResponse>({ showToast: 'Pick a print first' }, 200);
+    if (r === 'gone')
+      return c.json<UiResponse>({ showToast: 'Already removed' }, 200);
+    return c.json<UiResponse>(
+      { showToast: { text: `Removed “${r.name}”`, appearance: 'success' } },
+      200
+    );
+  } catch (error) {
+    console.error(`remove print: ${error}`);
+    return c.json<UiResponse>({ showToast: 'Could not remove' }, 200);
   }
 });

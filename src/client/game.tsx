@@ -117,7 +117,11 @@ type Group = 'who' | 'face' | 'wear' | 'make';
 const GROUPS: { id: Group; label: string; tabs: Tab[] }[] = [
   { id: 'who', label: 'Who', tabs: ['char', 'bg'] },
   { id: 'face', label: 'Face', tabs: ['face', 'hair'] },
-  { id: 'wear', label: 'Wear', tabs: ['top', 'bottom', 'dress', 'outer', 'shoes', 'acc'] },
+  {
+    id: 'wear',
+    label: 'Wear',
+    tabs: ['top', 'bottom', 'dress', 'outer', 'shoes', 'acc'],
+  },
   { id: 'make', label: 'Prints', tabs: ['prints'] },
 ];
 const GROUP_ICON: Record<Group, string> = {
@@ -205,6 +209,8 @@ export const App = () => {
   const [timeUp, setTimeUp] = useState(false);
   // the fit just posted: the runway opens on it in 3D so the player can spin and show it off
   const [justPosted, setJustPosted] = useState<Entry | null>(null);
+  // a practice round: on a closed post you can still dress for its situation; nothing is posted
+  const [practice, setPractice] = useState(false);
   const [starting, setStarting] = useState(false);
   // end of the round in this device's clock (server start + 180 s, corrected for clock skew)
   const [deadline, setDeadline] = useState<number | undefined>(undefined);
@@ -314,6 +320,14 @@ export const App = () => {
     }
   };
 
+  const startPractice = () => {
+    unlockBgm();
+    setPractice(true);
+    setDeadline(Date.now() + ROUND_SECONDS * 1000);
+    setWd((w) => ({ ...newWardrobe(), body: w.body, at: Date.now() }));
+    setView('edit');
+  };
+
   const post = async () => {
     if (!preview) return;
     if (!data.username) return toast('Log in to post your fit');
@@ -327,16 +341,12 @@ export const App = () => {
       const d: SubmitResponse | { message: string } = await res.json();
       if (!res.ok || !('entry' in d))
         throw new Error('message' in d ? d.message : 'failed');
-      toast(
-        d.postedAs === 'user'
-          ? 'Your fit is in the comments!'
-          : 'Posted! Upvotes on that comment count.'
-      );
       setData({
         ...data,
         mine: d.entry,
         runway: [...data.runway, d.entry],
-        entries: data.entries + 1,
+        entries: d.entries ?? data.entries + 1,
+        me: d.me ?? data.me,
       });
       setJustPosted(d.entry);
       setView('runway');
@@ -376,6 +386,50 @@ export const App = () => {
     }
   };
 
+  if (view === 'confirm' && preview && practice) {
+    const today = data.today ?? null;
+    return (
+      <div className="app">
+        <Header data={data} look={look} deadline={deadline} />
+        <div className="scroll">
+          <div className="timeup">
+            Practice round · not ranked · nothing is posted
+          </div>
+          <img className="preview" src={preview} alt="Your practice fit" />
+          <p className="note">
+            {today?.kind === 'post'
+              ? `Today’s situation is live: “${today.title.replace(/[“”]/g, '')}”`
+              : 'A new situation goes up every day at 00:05 UTC.'}
+          </p>
+        </div>
+        <div className="foot">
+          <div className="row">
+            <button
+              className="ghost"
+              onClick={() => {
+                setPractice(false);
+                setView('runway');
+              }}
+            >
+              Results
+            </button>
+            {today && (
+              <button
+                className="go"
+                style={{ flex: 2 }}
+                onClick={() => navigateTo(today.url)}
+              >
+                {today.kind === 'post'
+                  ? 'Play today’s T.P.O ▸'
+                  : `More on r/${data.subreddit ?? 'TPOdaily'} ▸`}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (view === 'confirm' && preview) {
     return (
       <div className="app">
@@ -396,8 +450,8 @@ export const App = () => {
             />
           </label>
           <p className="note">
-            Tapping Post puts this picture in the comments of today’s post,
-            from your account. Upvotes there decide the winner.
+            Tapping Post puts this picture in the comments of today’s post, from
+            your account. Upvotes there decide the winner.
           </p>
         </div>
         <div className="foot">
@@ -431,11 +485,21 @@ export const App = () => {
         <Runway
           data={data}
           onEdit={() => setView(data.startedAt === null ? 'intro' : 'edit')}
+          onPractice={startPractice}
           setData={setData}
-          initial={justPosted}
+          initial={null}
           myLook={look}
         />
-        {reward}
+        {justPosted ? (
+          <ResultCard
+            entry={justPosted}
+            data={data}
+            onClose={() => setJustPosted(null)}
+            onJoin={() => joinSub(data, setData)}
+          />
+        ) : (
+          reward
+        )}
       </>
     );
 
@@ -465,6 +529,7 @@ export const App = () => {
       setBody={setBody}
       onDone={toConfirm}
       onRunway={() => setView('runway')}
+      practice={practice}
     />
   );
 };
@@ -491,7 +556,10 @@ const Intro = ({
         <div className="hdr-top">
           <span className="mark">
             <b>T.P.O</b>#{data.info.day}
-            <span className="mark-sub"> · today’s situation</span>
+            <span className="mark-date">
+              {' '}
+              · {data.info.dateLabel.replace(/, \d{4}$/, '')}
+            </span>
           </span>
           <span className="hdr-right">
             <span className="cost">{data.entries} fits</span>
@@ -519,10 +587,19 @@ const Intro = ({
           <li>Post early, or at 0:00 your fit goes out as it is.</li>
           <li>Everyone’s fits walk the runway. Upvotes pick today’s crown.</li>
           <li>
-            Every fit earns coins when the runway closes (1st 300, 2nd 200,
-            3rd 150). Coins buy animal characters. Clothes are always free.
+            Every fit earns coins (1st 300, 2nd 200, 3rd 150). Coins unlock
+            animal characters. Clothes are always free.
           </li>
         </ol>
+        {(data.me.streak > 0 || data.me.wins > 0) && (
+          <p className="intro-stats">
+            {data.me.streak > 0 ? `🔥 ${data.me.streak}-day streak` : ''}
+            {data.me.streak > 0 && data.me.wins > 0 ? ' · ' : ''}
+            {data.me.wins > 0
+              ? `👑 ${data.me.wins} ${data.me.wins === 1 ? 'crown' : 'crowns'}`
+              : ''}
+          </p>
+        )}
         <p className="note">
           One round per day. The clock keeps running if you leave.
         </p>
@@ -619,6 +696,7 @@ const Editor = ({
   setBody,
   onDone,
   onRunway,
+  practice = false,
   deadline,
 }: {
   data: InitResponse;
@@ -630,8 +708,11 @@ const Editor = ({
   setBody: (b: Body) => void;
   onDone: (image: string, timeUp: boolean) => void;
   onRunway: () => void;
+  /** practice round on a closed post: animals can be worn freely and nothing is posted */
+  practice?: boolean;
 }) => {
-  const [tab, setTab] = useState<Tab>('char');
+  // open on clothes: the shop for animal characters lives one tap away under Who
+  const [tab, setTab] = useState<Tab>('top');
   const group = GROUPS.find((g) => g.tabs.includes(tab)) ?? GROUPS[0]!;
   const stop = (e: RPointerEvent<HTMLElement>) => e.stopPropagation();
   const locked = lockedSpecies(look, wallet.owned);
@@ -648,7 +729,7 @@ const Editor = ({
   const dollRef = useRef<Doll | null>(null);
   const dragRef = useRef<{ x: number; yaw: number } | null>(null);
   const checks = checkRules(look, data.info.theme);
-  const ready = checks.every((c) => c.ok) && !locked;
+  const ready = checks.every((c) => c.ok) && (!locked || practice);
   const firstFail = checks.find((c) => !c.ok);
 
   useEffect(() => {
@@ -695,7 +776,7 @@ const Editor = ({
     const d = dollRef.current;
     if (!d) return;
     // time ran out on an animal that was only tried on: it walks as the human instead
-    if (auto && locked) {
+    if (auto && locked && !practice) {
       const human: Look = { ...look, species: 'human', skin: 1 };
       setLook(human);
       d.setLook(human);
@@ -719,7 +800,7 @@ const Editor = ({
   const left = useSecondsLeft(deadline) ?? ROUND_SECONDS;
   const fired = useRef(false);
   useEffect(() => {
-    if (left > 0 || fired.current || data.mine) return;
+    if (left > 0 || fired.current || (data.mine && !practice)) return;
     fired.current = true;
     // give the doll one frame to show the last change before the snapshot
     requestAnimationFrame(() => finish(true));
@@ -763,7 +844,7 @@ const Editor = ({
             </button>
           ))}
         </div>
-        {locked && (
+        {locked && !practice && (
           <div className="trybar" onPointerDown={(e) => e.stopPropagation()}>
             <span>Trying on: {locked.name}</span>
             <button onClick={buyLocked} disabled={buying}>
@@ -788,57 +869,57 @@ const Editor = ({
         </div>
       </div>
       <div className="sheet">
-      <div className="rail" role="tablist">
-        {group.tabs.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? 'on' : ''}
-            onClick={() => setTab(t)}
-          >
-            {tabLabel(t)}
-          </button>
-        ))}
-      </div>
-      <div className="panel">
-        {tab === 'char' && (
-          <CharPanel look={look} setLook={setLook} owned={wallet.owned} />
-        )}
-        {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
-        {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
-        {(tab === 'top' ||
-          tab === 'bottom' ||
-          tab === 'dress' ||
-          tab === 'outer' ||
-          tab === 'shoes') && (
-          <GarmentPanel key={tab} slot={tab} look={look} setLook={setLook} />
-        )}
-        {tab === 'acc' && (
-          <AccPanel
-            look={look}
-            setLook={setLook}
-            focus={accFocus}
-            setFocus={setAccFocus}
-          />
-        )}
-        {tab === 'prints' && <PrintsPanel look={look} setLook={setLook} />}
-        {tab === 'bg' && (
-          <>
-            <div className="sub-h">Backdrop</div>
-            <div className="swatches">
-              {BACKDROPS.map((c, i) => (
-                <button
-                  key={c}
-                  className={`sw ${look.bg === i ? 'on' : ''}`}
-                  style={{ background: c }}
-                  onClick={() => setLook({ ...look, bg: i })}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+        <div className="rail" role="tablist">
+          {group.tabs.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              className={tab === t ? 'on' : ''}
+              onClick={() => setTab(t)}
+            >
+              {tabLabel(t)}
+            </button>
+          ))}
+        </div>
+        <div className="panel">
+          {tab === 'char' && (
+            <CharPanel look={look} setLook={setLook} owned={wallet.owned} />
+          )}
+          {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
+          {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
+          {(tab === 'top' ||
+            tab === 'bottom' ||
+            tab === 'dress' ||
+            tab === 'outer' ||
+            tab === 'shoes') && (
+            <GarmentPanel key={tab} slot={tab} look={look} setLook={setLook} />
+          )}
+          {tab === 'acc' && (
+            <AccPanel
+              look={look}
+              setLook={setLook}
+              focus={accFocus}
+              setFocus={setAccFocus}
+            />
+          )}
+          {tab === 'prints' && <PrintsPanel look={look} setLook={setLook} />}
+          {tab === 'bg' && (
+            <>
+              <div className="sub-h">Backdrop</div>
+              <div className="swatches">
+                {BACKDROPS.map((c, i) => (
+                  <button
+                    key={c}
+                    className={`sw ${look.bg === i ? 'on' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => setLook({ ...look, bg: i })}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
       <div className="foot">
         <div className="row">
@@ -850,25 +931,29 @@ const Editor = ({
           <button
             className="go"
             style={{ flex: 2 }}
-            disabled={!ready || !!data.mine}
+            disabled={!ready || (!!data.mine && !practice)}
             onClick={() => finish()}
           >
-            {data.mine
-              ? 'Already posted today'
-              : locked
-                ? `Buy the ${locked.name} to post`
-                : ready
-                  ? 'Post it ▸'
-                  : 'Meet the rules'}
+            {practice
+              ? 'Finish ▸'
+              : data.mine
+                ? 'Already posted today'
+                : locked
+                  ? `Buy the ${locked.name} to post`
+                  : ready
+                    ? 'Post it ▸'
+                    : 'Meet the rules'}
           </button>
         </div>
         <div className="note">
-          {locked
-            ? 'Try-ons are free. At 0:00 an unbought animal posts as your human. · '
-            : !ready && firstFail
-              ? `Still needed: ${firstFail.label} · `
-              : ''}
-          at 0:00 your fit posts as it is
+          {practice
+            ? 'Practice round on a closed runway · not ranked · nothing is posted · '
+            : locked
+              ? 'Try-ons are free. At 0:00 an unbought animal posts as your human. · '
+              : !ready && firstFail
+                ? `Still needed: ${firstFail.label} · `
+                : ''}
+          {practice ? 'at 0:00 it finishes' : 'at 0:00 your fit posts as it is'}
         </div>
       </div>
     </div>
@@ -1095,6 +1180,95 @@ const CharPanel = ({
   );
 };
 
+// "05h 37m" until the runway closes; never negative
+const untilClose = (closesAt: number) => {
+  const ms = Math.max(0, closesAt - Date.now());
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+};
+
+// Join is its own tap (Devvit user-action rules). Reddit enables it once an app version is
+// approved; until then point at the subreddit's own Join button. `joined` is set only on success.
+const joinSub = async (
+  data: InitResponse,
+  setData: (d: InitResponse) => void
+) => {
+  try {
+    const res = await fetch('/api/join', { method: 'POST' });
+    if (!res.ok) throw new Error();
+    setData({ ...data, joined: true });
+    toast(`Joined r/${data.subreddit}. Tomorrow’s situation will find you.`);
+  } catch {
+    toast(
+      `Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`
+    );
+  }
+};
+
+// The one card after posting: what happened, where you stand, what to do next.
+const ResultCard = ({
+  entry,
+  data,
+  onClose,
+  onJoin,
+}: {
+  entry: Entry;
+  data: InitResponse;
+  onClose: () => void;
+  onJoin: () => void;
+}) => {
+  const streak = data.me.streak;
+  // read the clock once, when the card opens
+  const [left] = useState(() => data.info.closesAt - Date.now());
+  return (
+    <div className="reward" role="dialog" aria-label="You’re on the runway">
+      <div className="reward-card result-card">
+        <div className="sub-h">T.P.O #{data.info.day} · posted</div>
+        <div className="result-top">
+          <img src={entry.mediaUrl} alt="Your fit" />
+          <div className="result-lines">
+            <div className="result-title">You’re on the runway.</div>
+            <div>Fit #{data.entries} today</div>
+            {typeof entry.secs === 'number' && (
+              <div>Styled in {fmtClock(entry.secs)}</div>
+            )}
+            <div>
+              {streak > 1
+                ? `🔥 ${streak}-day streak`
+                : '🔥 Day 1 of your streak'}
+            </div>
+          </div>
+        </div>
+        <p className="note">
+          {left > 0
+            ? `Crown in ${untilClose(data.info.closesAt)}`
+            : 'Runway closing…'}{' '}
+          · 1st 300 · 2nd 200 · 3rd 150 · 4th–10th 80 · everyone 30 coins
+        </p>
+        <button className="go" onClick={onClose}>
+          See the runway
+        </button>
+        <div className="row">
+          <button
+            className="ghost"
+            onClick={() =>
+              navigateTo(`https://www.reddit.com${entry.permalink}`)
+            }
+          >
+            Open fit comment ↗
+          </button>
+          {!data.joined && data.subreddit && (
+            <button className="ghost" onClick={onJoin}>
+              Join r/{data.subreddit}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const RewardCard = ({
   wallet,
   onClose,
@@ -1107,7 +1281,9 @@ const RewardCard = ({
     (sp) => sp.cost > 0 && !wallet.owned.includes(sp.id)
   ).sort((a, b) => a.cost - b.cost)[0];
   const ord = (n: number) =>
-    n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th');
+    n +
+    (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ??
+      'th');
   return (
     <div className="reward" role="dialog" aria-label="Runway payout">
       <div className="reward-card">
@@ -1257,18 +1433,22 @@ const GarmentOptions = ({
       )}
       {it &&
         (it.twoTone ||
-          (it.patternable && g.pattern !== 'solid' && g.pattern !== 'print')) && (
-        <>
-          <div className="sub-h">
-            {g.pattern !== 'solid' && g.pattern !== 'print' ? 'Pattern color' : 'Accent color'}
-          </div>
-          <Swatches
-            colors={COLORS.map((c) => c.hex)}
-            value={g.pcolor}
-            onPick={(i) => i !== null && onChange({ ...g, pcolor: i })}
-          />
-        </>
-      )}
+          (it.patternable &&
+            g.pattern !== 'solid' &&
+            g.pattern !== 'print')) && (
+          <>
+            <div className="sub-h">
+              {g.pattern !== 'solid' && g.pattern !== 'print'
+                ? 'Pattern color'
+                : 'Accent color'}
+            </div>
+            <Swatches
+              colors={COLORS.map((c) => c.hex)}
+              value={g.pcolor}
+              onPick={(i) => i !== null && onChange({ ...g, pcolor: i })}
+            />
+          </>
+        )}
     </>
   );
 };
@@ -1566,31 +1746,21 @@ const AccPanel = ({
 const Runway = ({
   data,
   onEdit,
+  onPractice,
   setData,
   initial,
   myLook,
 }: {
   data: InitResponse;
   onEdit: () => void;
+  onPractice: () => void;
   setData: (d: InitResponse) => void;
   initial: Entry | null;
   /** fallback for a fit posted before entries carried their outfit */
   myLook: Look;
 }) => {
   const [busy, setBusy] = useState(false);
-  const [joined, setJoined] = useState(data.joined);
-  // Join is its own tap (Devvit user-action rules). Reddit enables it once an app version is
-  // approved; until then point at the subreddit's own Join button instead of failing loudly.
-  const join = async () => {
-    setJoined(true);
-    try {
-      const res = await fetch('/api/join', { method: 'POST' });
-      if (!res.ok) throw new Error();
-      toast(`Joined r/${data.subreddit}. Tomorrow’s situation will find you.`);
-    } catch {
-      toast(`Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`);
-    }
-  };
+  const join = () => joinSub(data, setData);
   const refresh = async () => {
     setBusy(true);
     try {
@@ -1613,11 +1783,14 @@ const Runway = ({
       e && !e.look && e.username === data.username ? { ...e, look: myLook } : e
     );
   const sorted = [...data.runway].sort((a, b) => b.score - a.score);
+  const winner = data.closed ? (data.winner ?? sorted[0] ?? null) : null;
+  const today = data.closed ? (data.today ?? null) : null;
   return (
     <div className="app">
       {viewing && (
         <FitViewer
           entry={viewing}
+          mine={viewing.username === data.username}
           onClose={() => setViewing(null)}
           onVote={() => open(viewing)}
         />
@@ -1627,12 +1800,14 @@ const Runway = ({
           <span className="mark">
             <b>T.P.O</b>#{data.info.day} runway
           </span>
-          <span className="cost">{data.entries} fits</span>
+          <span className="cost">
+            {data.entries} {data.entries === 1 ? 'fit' : 'fits'}
+          </span>
         </div>
         <div className="theme">{keepQuotes(data.info.theme.title)}</div>
         <div className="blurb">
           {data.closed
-            ? 'This runway is closed.'
+            ? `This runway is closed.${winner ? ` 👑 u/${winner.username} won with ▲ ${winner.score}.` : ''}`
             : 'Upvote your favorites in the comments. Most upvoted fit at 00:00 UTC wins the crown.'}
         </div>
       </div>
@@ -1660,7 +1835,11 @@ const Runway = ({
           </div>
         )}
         {sorted.length === 0 && (
-          <div className="card">No fits yet. Be the first on the runway.</div>
+          <div className="card">
+            {data.closed
+              ? 'No fits walked this runway.'
+              : 'No fits yet. Be the first on the runway.'}
+          </div>
         )}
         <div className="runway">
           {sorted.map((e, i) => (
@@ -1683,14 +1862,40 @@ const Runway = ({
               {e.note && <span className="said">“{e.note}”</span>}
             </button>
           ))}
+          {!data.closed &&
+            !data.mine &&
+            sorted.length > 0 &&
+            sorted.length < 4 && (
+              <button className="fit slot" onClick={onEdit}>
+                <span>Your fit could be here</span>
+                <b>Play ▸</b>
+              </button>
+            )}
         </div>
         <p className="note">Tap a fit to spin it in 3D and upvote it.</p>
       </div>
       <div className="foot">
         <div className="row">
-          <button className="ghost" onClick={refresh} disabled={busy}>
-            {busy ? '…' : '↻ Refresh'}
-          </button>
+          {data.closed ? (
+            <button className="ghost" onClick={onPractice}>
+              Try it · not ranked
+            </button>
+          ) : (
+            <button className="ghost" onClick={refresh} disabled={busy}>
+              {busy ? '…' : '↻ Refresh'}
+            </button>
+          )}
+          {today && (
+            <button
+              className="go"
+              style={{ flex: 2 }}
+              onClick={() => navigateTo(today.url)}
+            >
+              {today.kind === 'post'
+                ? 'Play today’s T.P.O ▸'
+                : `More on r/${data.subreddit ?? 'TPOdaily'} ▸`}
+            </button>
+          )}
           {!data.mine && !data.closed && (
             <button className="go alt" style={{ flex: 2 }} onClick={onEdit}>
               {data.startedAt === null
@@ -1698,7 +1903,7 @@ const Runway = ({
                 : 'Back to my fit'}
             </button>
           )}
-          {data.mine && (
+          {data.mine && !data.closed && (
             <button
               className="go"
               style={{ flex: 2 }}
@@ -1712,10 +1917,12 @@ const Runway = ({
           {data.avatar && <img className="ava" src={data.avatar} alt="" />}
           <span className="note">
             {data.me.streak > 1 ? `🔥 ${data.me.streak}-day streak · ` : ''}
-            {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}new theme
-            daily at 00:05 UTC
+            {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}
+            {data.closed
+              ? 'a new situation every day at 00:05 UTC'
+              : `crown + next situation in ${untilClose(data.info.closesAt)}`}
           </span>
-          {!joined && data.subreddit && (
+          {!data.joined && data.subreddit && data.username && (
             <button className="join" onClick={join}>
               Join r/{data.subreddit}
             </button>
@@ -1730,10 +1937,12 @@ const Runway = ({
 // or the posted photo for entries that carry no outfit data.
 const FitViewer = ({
   entry,
+  mine = false,
   onClose,
   onVote,
 }: {
   entry: Entry;
+  mine?: boolean;
   onClose: () => void;
   onVote: () => void;
 }) => {
@@ -1803,14 +2012,13 @@ const FitViewer = ({
             ← Back
           </button>
           <button className="go" style={{ flex: 2 }} onClick={onVote}>
-            ▲ Upvote on Reddit
+            {mine ? 'Open fit comment ↗' : '▲ Upvote on Reddit'}
           </button>
         </div>
       </div>
     </div>
   );
 };
-
 
 // ---- community prints: player-made 12x12 pixel patterns anyone can wear ----
 // The doll draws prints from the shared ARTS registry; components that show prints re-render
@@ -1972,7 +2180,9 @@ const PrintsPanel = ({
   const [px, setPx] = useState<string>(() => {
     try {
       const saved = window.localStorage.getItem(PX_KEY);
-      return saved && saved.length === PRINT_SIZE * PRINT_SIZE ? saved : blankPx();
+      return saved && saved.length === PRINT_SIZE * PRINT_SIZE
+        ? saved
+        : blankPx();
     } catch {
       return blankPx();
     }
@@ -1994,7 +2204,9 @@ const PrintsPanel = ({
   }, [px]);
   const ch = ink === null ? '.' : (PRINT_CHARS[ink] ?? '.');
   const paint = (i: number) =>
-    setPx((cur) => (cur[i] === ch ? cur : cur.slice(0, i) + ch + cur.slice(i + 1)));
+    setPx((cur) =>
+      cur[i] === ch ? cur : cur.slice(0, i) + ch + cur.slice(i + 1)
+    );
   const fromPoint = (e: RPointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const c = Math.floor(((e.clientX - r.left) / r.width) * PRINT_SIZE);
@@ -2007,10 +2219,13 @@ const PrintsPanel = ({
     return !!g && !!itemById(g.id)?.patternable;
   });
   const [target, setTarget] = useState<PrintSlot | null>(slots[0]?.[0] ?? null);
-  const slot = slots.some(([s]) => s === target) ? target : (slots[0]?.[0] ?? null);
+  const slot = slots.some(([s]) => s === target)
+    ? target
+    : (slots[0]?.[0] ?? null);
   const wear = (a: ArtDef) => {
     const g = slot ? look[slot] : null;
-    if (!slot || !g) return toast('Put on a top, dress, outer or bottom first.');
+    if (!slot || !g)
+      return toast('Put on a top, dress, outer or bottom first.');
     setLook({ ...look, [slot]: { ...g, pattern: 'print', art: a.id } });
   };
   const publish = async () => {
@@ -2099,8 +2314,8 @@ const PrintsPanel = ({
       </div>
       {mine.length > 0 && (
         <div className="sub-h">
-          Your prints · worn in {mine.reduce((a, m) => a + m.uses, 0)} fits ·
-          +{ROYALTY} coins per new wearer
+          Your prints · worn in {mine.reduce((a, m) => a + m.uses, 0)} fits · +
+          {ROYALTY} coins per new wearer
         </div>
       )}
       <div className="sub-h">Wear a print</div>

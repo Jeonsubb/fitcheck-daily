@@ -10,6 +10,7 @@ export const media = { upload: async (o: any) => ({ mediaId: 'm' + (++cid), medi
 export const reddit = {
   getCommentById: async (id: string) => ({ id, score: comments.get(id)?.score ?? 1, removed: false, spam: false }),
   getCurrentUsername: async () => currentUser,
+  getCurrentUser: async () => (currentUser ? { username: currentUser, getModPermissionsForSubreddit: async () => (currentUser === 'mod' || currentUser === 'tester' ? ['all'] : []) } : undefined),
   submitComment: async (o: any) => { const id = 't1_c' + (++cid); comments.set(id, { score: 1, author: currentUser ?? '' }); console.log('COMMENT', o.runAs ?? 'APP', (o.text ?? JSON.stringify(o.richtext?.build ? o.richtext.build() : (o.richtext ?? ''))).slice(0, 200)); return { id, authorName: o.runAs === 'USER' ? (currentUser ?? undefined) : 'fitcheck-daily', distinguish: async (sticky?: boolean) => { console.log('PIN', id, sticky); }, permalink: `/r/FitCheck/comments/abc/x/${id.slice(3)}/` }; },
   setUserFlair: async (o: any) => { console.log('FLAIR', JSON.stringify(o)); },
   getSnoovatarUrl: async (_u: string) => undefined,
@@ -20,6 +21,7 @@ const h = (k: string) => { if (!store.has(k)) store.set(k, new Map()); return st
 export const redis = {
   get: async (k: string) => store.get(k),
   set: async (k: string, v: string) => { store.set(k, v); return 'OK'; },
+  del: async (...ks: string[]) => { for (const x of ks) store.delete(x); return ks.length; },
   hGetAll: async (k: string) => Object.fromEntries(h(k)),
   hGet: async (k: string, f: string) => h(k).get(f),
   hLen: async (k: string) => h(k).size,

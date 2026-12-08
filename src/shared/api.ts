@@ -40,6 +40,9 @@ export type InitResponse = {
   entries: number;
   yesterday: { info: DayInfo; winner: Entry | null } | null;
   me: { streak: number; wins: number };
+  /** closed posts only: the settled winner of this post's day, and where today's game is */
+  winner?: Entry | null;
+  today?: TodayLink | null;
   /** the player's saved outfits (both bodies), so nothing is lost between sessions/devices */
   draft: Wardrobe | null;
   /** when this player started today's 180-second round (server ms), or null if not started */
@@ -58,7 +61,11 @@ export type InitResponse = {
 /** a closed runway's payout to this player, shown once */
 export type Reward = { day: number; rank: number; of: number; coins: number };
 /** `owned` holds bought animal ids ('cat', 'fox'…); clothes are always free */
-export type Wallet = { coins: number; owned: string[]; lastReward: Reward | null };
+export type Wallet = {
+  coins: number;
+  owned: string[];
+  lastReward: Reward | null;
+};
 export type BuyRequest = { species: string };
 export type BuyResponse = { type: 'buy'; wallet: Wallet };
 
@@ -73,7 +80,14 @@ export type SubmitResponse = {
   type: 'submit';
   entry: Entry;
   postedAs: 'user' | 'app';
+  /** fits on today's runway after this one (server count) */
+  entries?: number;
+  /** streak and crowns after posting (missing if the stats read failed) */
+  me?: { streak: number; wins: number };
 };
+
+/** On a closed post: where today's game is. `post` = today's post, `sub` = the subreddit (no post yet). */
+export type TodayLink = { url: string; title: string; kind: 'post' | 'sub' };
 
 export type RunwayResponse = {
   type: 'runway';
@@ -82,7 +96,12 @@ export type RunwayResponse = {
   arts: ArtDef[];
 };
 
-export type ArtsResponse = { type: 'arts'; top: ArtDef[]; fresh: ArtDef[]; mine: ArtDef[] };
+export type ArtsResponse = {
+  type: 'arts';
+  top: ArtDef[];
+  fresh: ArtDef[];
+  mine: ArtDef[];
+};
 export type ArtCreateRequest = { name: string; px: string };
 export type ArtCreateResponse = { type: 'art'; art: ArtDef };
 
@@ -99,6 +118,9 @@ export type SplashResponse = {
   topScore: number;
   winnerScore: number;
   closed: boolean;
+  /** closed posts only: the settled winner of this day, and where today's game is */
+  dayWinner?: { name: string; score: number; image: string } | null;
+  today?: TodayLink | null;
 };
 
 export type ErrorResponse = { status: 'error'; message: string };

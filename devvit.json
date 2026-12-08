@@ -39,6 +39,13 @@
         "endpoint": "/internal/menu/post-create"
       },
       {
+        "label": "T.P.O: remove a community print",
+        "description": "Pick a print to take down",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/prints"
+      },
+      {
         "label": "T.P.O (test): replay today",
         "description": "Test subreddit only: reset your round for today",
         "location": "post",
@@ -62,5 +69,8 @@
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build"
+  },
+  "forms": {
+    "removePrint": "/internal/form/remove-print"
   }
 }

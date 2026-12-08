@@ -56,6 +56,8 @@ export const keys = {
   artsNew: 'fc:arts:new',
   artsBy: (u: string) => `fc:arts:by:${u}`,
   artCount: (d: number) => `fc:${d}:artcount`,
+  /** hash: print id → JSON {mod, at}: prints taken down by a moderator (also the audit log) */
+  artsRemoved: 'fc:arts:removed',
   /** hash: `${printId}:${wearer}` → '1', so a maker is paid once per wearer per day */
   royalty: (d: number) => `fc:${d}:royalty`,
 };
@@ -233,10 +235,16 @@ export const submitFit = async (
   const owned = Object.keys(await redis.hGetAll(k.owned(user)));
   const locked = lockedSpecies(look, owned);
   if (locked)
-    return { ok: false, message: `Buy the ${locked.name} first (${locked.cost} coins).` };
+    return {
+      ok: false,
+      message: `Buy the ${locked.name} first (${locked.cost} coins).`,
+    };
   for (const a of artsIn(look))
     if (!(await redis.get(k.art(a))))
-      return { ok: false, message: 'One of your prints was removed. Pick another.' };
+      return {
+        ok: false,
+        message: 'One of your prints was removed. Pick another.',
+      };
   const started = await readStart(day, user);
   if (!started)
     return { ok: false, message: 'Start the 180-second round first.' };
@@ -277,13 +285,20 @@ export const submitFit = async (
     const body = () => {
       const b = new RichTextBuilder();
       if (note) b.paragraph((p) => p.text({ text: note }));
-      return b.paragraph((p) => p.text({ text: credit })).image({ mediaUrl: asset.mediaUrl, caption: info.theme.title });
+      return b
+        .paragraph((p) => p.text({ text: credit }))
+        .image({ mediaUrl: asset.mediaUrl, caption: `styled by u/${user}` });
     };
     let postedAs: 'user' | 'app' = 'user';
     let comment;
     try {
-      comment = await reddit.submitComment({ id: postId, richtext: body(), runAs: 'USER' });
-      if ((comment.authorName ?? user).toLowerCase() !== user.toLowerCase()) postedAs = 'app';
+      comment = await reddit.submitComment({
+        id: postId,
+        richtext: body(),
+        runAs: 'USER',
+      });
+      if ((comment.authorName ?? user).toLowerCase() !== user.toLowerCase())
+        postedAs = 'app';
     } catch (e) {
       // Fall back to an app comment (same text, it already credits the player) so the fit can still be voted on.
       console.log('user comment failed, falling back to app', e);
@@ -445,8 +460,7 @@ export const seenReward = async (user: string) => {
 };
 
 export type BuyResult =
-  | { ok: true; wallet: Wallet }
-  | { ok: false; message: string };
+  { ok: true; wallet: Wallet } | { ok: false; message: string };
 export const buySpecies = async (
   user: string,
   id: unknown
@@ -473,15 +487,21 @@ export const buySpecies = async (
 
 // ---- Reddit-native extras: pinned runway comment, flair, avatar, join
 export const THREAD_TEXT = (day: number, title: string) =>
-  `**The runway for T.P.O #${day}: “${title}”**\n\nEvery picture in the comments below is someone’s fit, styled in 180 seconds in the game above. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks gets paid.`;
+  `**The runway for T.P.O #${day}: “${title}”**\n\nEvery picture in the comments below is someone’s fit, styled in 180 seconds in the game above. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks earns coins, which unlock animal characters in the game.\n\nGot a situation you’d like to dress for? Reply here with it. We read every pitch and add the best ones to the rotation.`;
 
 /** The app's pinned comment explaining the runway. Created with the post, or lazily on the first fit. */
-export const ensureThread = async (day: number, postId: string): Promise<string | null> => {
+export const ensureThread = async (
+  day: number,
+  postId: string
+): Promise<string | null> => {
   const existing = await redis.get(k.thread(day));
   if (existing) return existing;
   if (!(await redis.hSetNX(k.lock(day), 'thread', '1'))) return null;
   try {
-    const c = await reddit.submitComment({ id: postId as `t3_${string}`, text: THREAD_TEXT(day, bare(dayInfo(day).theme.title)) });
+    const c = await reddit.submitComment({
+      id: postId as `t3_${string}`,
+      text: THREAD_TEXT(day, bare(dayInfo(day).theme.title)),
+    });
     await redis.set(k.thread(day), c.id);
     try {
       await c.distinguish(true);
@@ -497,14 +517,23 @@ export const ensureThread = async (day: number, postId: string): Promise<string 
 };
 
 export const flairText = (me: { streak: number; wins: number }) =>
-  [me.wins > 0 ? `👑 ${me.wins}` : '', me.streak > 1 ? `🔥 ${me.streak}-day streak` : ''].filter(Boolean).join(' · ') || 'On the runway';
+  [
+    me.wins > 0 ? `👑 ${me.wins}` : '',
+    me.streak > 1 ? `🔥 ${me.streak}-day streak` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ') || 'On the runway';
 
 /** user flair = crowns + current streak, refreshed when the player posts and when they win */
 export const syncFlair = async (user: string) => {
   const sub = context.subredditName;
   if (!sub) return;
   try {
-    await reddit.setUserFlair({ subredditName: sub, username: user, text: flairText(await readMe(user)) });
+    await reddit.setUserFlair({
+      subredditName: sub,
+      username: user,
+      text: flairText(await readMe(user)),
+    });
   } catch (e) {
     console.log('flair skipped', e);
   }
@@ -539,6 +568,8 @@ const parseArt = (raw: string | undefined | null): ArtDef | null => {
  *  that day. Every wear counts toward the print's popularity. */
 const payRoyalties = async (day: number, user: string, look: Look) => {
   for (const id of artsIn(look)) {
+    // a moderator may have removed the print while this fit was being posted: never recreate it
+    if (await redis.hGet(k.artsRemoved, id)) continue;
     const art = parseArt(await redis.get(k.art(id)));
     if (!art) continue;
     await redis.zIncrBy(k.artsTop, id, 1);
@@ -549,7 +580,8 @@ const payRoyalties = async (day: number, user: string, look: Look) => {
   }
 };
 
-export type ArtResult = { ok: true; art: ArtDef } | { ok: false; message: string };
+export type ArtResult =
+  { ok: true; art: ArtDef } | { ok: false; message: string };
 export const createArt = async (
   day: number,
   user: string,
@@ -576,7 +608,14 @@ export const createArt = async (
       .toString(36)
       .padStart(2, '0');
   if (!isArtId(id)) return { ok: false, message: 'Try again.' };
-  const art: ArtDef = { id, name, by: user, px: rawPx, uses: 0, at: Date.now() };
+  const art: ArtDef = {
+    id,
+    name,
+    by: user,
+    px: rawPx,
+    uses: 0,
+    at: Date.now(),
+  };
   await redis.set(k.art(id), JSON.stringify(art));
   await redis.zAdd(k.artsTop, { member: id, score: 0 });
   await redis.zAdd(k.artsNew, { member: id, score: art.at });
@@ -588,6 +627,7 @@ const loadArts = async (ids: string[]): Promise<ArtDef[]> => {
   const out: ArtDef[] = [];
   for (const id of ids) {
     if (!isArtId(id)) continue;
+    if (await redis.hGet(k.artsRemoved, id)) continue;
     const a = parseArt(await redis.get(k.art(id)));
     if (a) out.push(a);
   }
@@ -614,3 +654,36 @@ export const readArts = async (user: string | null) => {
 /** the prints worn by some looks (runway fits, the player's drafts), so the client can draw them */
 export const readArtsById = async (ids: string[]) =>
   loadArts([...new Set(ids)].slice(0, 60));
+
+// ---------------- moderation: take down a community print ----------------
+/** prints a moderator can pick from: most worn ∪ newest, deduped */
+export const artsForModeration = async (): Promise<ArtDef[]> => {
+  const [top, fresh] = await Promise.all([
+    redis.zRange(k.artsTop, 0, 14, { by: 'rank', reverse: true }),
+    redis.zRange(k.artsNew, 0, 24, { by: 'rank', reverse: true }),
+  ]);
+  const ids = [...new Set([...top, ...fresh].map((x) => x.member))];
+  return loadArts(ids);
+};
+
+/** Idempotent. Leaves a tombstone so a royalty payout racing the removal can't bring it back. */
+export const removeArt = async (
+  raw: unknown,
+  mod: string
+): Promise<ArtDef | 'gone' | 'bad'> => {
+  const id = Array.isArray(raw) ? raw[0] : raw;
+  if (!isArtId(id)) return 'bad';
+  const art = parseArt(await redis.get(k.art(id)));
+  await redis.hSet(k.artsRemoved, {
+    [id]: JSON.stringify({ mod, at: Date.now() }),
+  });
+  await redis.zRem(k.artsTop, [id]);
+  await redis.zRem(k.artsNew, [id]);
+  if (art) await redis.zRem(k.artsBy(art.by), [id]);
+  await redis.del(k.art(id));
+  console.log(
+    `print ${id} removed by u/${mod}`,
+    art ? `("${art.name}" by u/${art.by})` : '(already gone)'
+  );
+  return art ?? 'gone';
+};

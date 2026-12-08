@@ -15,8 +15,11 @@ const BOTS: Record<string, string> = JSON.parse(readFileSync('.harness/bots.json
 const rnd = (n: number) => Math.floor(Math.random() * n);
 const app = new Hono();
 app.route('/api', api);
+import { menu, forms } from '../src/server/routes/menu';
+app.route('/internal/menu', menu);
+app.route('/internal/form', forms);
 app.post('/ctl', async (c) => {
-  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean }>();
+  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean; posted?: { day: number; id: string } }>();
   if (q.shift !== undefined) shift = q.shift;
   if (q.day !== undefined) context.postData = { day: q.day };
   if (q.user) setUser(q.user);
@@ -30,6 +33,7 @@ app.post('/ctl', async (c) => {
       await redis.zAdd(keys.scores(day), { member: n, score: 1 + rnd(40) });
     }
   }
+  if (q.posted) await redis.set(keys.posted(q.posted.day), q.posted.id);
   if (q.votes) {
     // simulate upvotes on real (non-bot) comments
     const all = await redis.hGetAll(keys.entries(day));

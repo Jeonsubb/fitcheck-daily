@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { context, reddit } from '@devvit/web/server';
+import { context, redis, reddit } from '@devvit/web/server';
 import {
   dayForCurrentPost,
   isClosed,
@@ -22,7 +22,9 @@ import {
   createArt,
   readArts,
   readArtsById,
+  keys,
 } from '../core/game';
+import { todayLink } from '../core/post';
 import { dayInfo, todayNumber } from '../core/day';
 import { artsIn, validateWardrobe } from '../../shared/wardrobe';
 import type {
@@ -45,8 +47,13 @@ api.get('/splash', async (c) => {
   try {
     const day = dayForCurrentPost();
     const user = (await reddit.getCurrentUsername()) ?? null;
-    const [{ runway, entries }, mine] = await Promise.all([readRunway(day, 1), readMine(day, user)]);
+    const [{ runway, entries }, mine] = await Promise.all([
+      readRunway(day, 1),
+      readMine(day, user),
+    ]);
     const prevWinner = day > 1 ? await readWinner(day - 1) : null;
+    const closed = isClosed(day);
+    const dayWin = closed ? await readWinner(day).catch(() => null) : null;
     return c.json<SplashResponse>({
       type: 'splash',
       info: dayInfo(day),
@@ -58,7 +65,11 @@ api.get('/splash', async (c) => {
       topName: runway[0]?.username ?? null,
       topScore: runway[0]?.score ?? 0,
       winnerScore: prevWinner?.score ?? 0,
-      closed: isClosed(day),
+      closed,
+      dayWinner: dayWin
+        ? { name: dayWin.username, score: dayWin.score, image: dayWin.mediaUrl }
+        : null,
+      today: closed ? await todayLink() : null,
     });
   } catch (e) {
     console.error('splash', e);
@@ -105,6 +116,12 @@ api.get('/init', async (c) => {
       avatar: profile.avatar,
       subreddit: context.subredditName ?? null,
       joined: profile.joined,
+      ...(isClosed(day)
+        ? {
+            winner: await readWinner(day).catch(() => null),
+            today: await todayLink(),
+          }
+        : {}),
       arts: await readArtsById([
         ...runway.flatMap((e) => (e.look ? artsIn(e.look) : [])),
         ...(mine?.look ? artsIn(mine.look) : []),
@@ -122,7 +139,8 @@ api.post('/draft', async (c) => {
     const user = await reddit.getCurrentUsername();
     if (!user) return c.json<ErrorResponse>(fail('Not logged in'), 401);
     const raw = await c.req.text();
-    if (raw.length > 64_000) return c.json<ErrorResponse>(fail('Too large'), 413);
+    if (raw.length > 64_000)
+      return c.json<ErrorResponse>(fail('Too large'), 413);
     const w = validateWardrobe(JSON.parse(raw));
     if (!w) return c.json<ErrorResponse>(fail('Bad outfit'), 400);
     await saveDraft(user, w);
@@ -138,9 +156,14 @@ api.post('/start', async (c) => {
     const user = await reddit.getCurrentUsername();
     if (!user) return c.json<ErrorResponse>(fail('Log in to play'), 401);
     const day = dayForCurrentPost();
-    if (isClosed(day)) return c.json<ErrorResponse>(fail('This runway has closed.'), 400);
+    if (isClosed(day))
+      return c.json<ErrorResponse>(fail('This runway has closed.'), 400);
     const startedAt = await startRound(day, user);
-    return c.json<StartResponse>({ type: 'start', startedAt, serverNow: Date.now() });
+    return c.json<StartResponse>({
+      type: 'start',
+      startedAt,
+      serverNow: Date.now(),
+    });
   } catch (e) {
     console.error('start', e);
     return c.json<ErrorResponse>(fail('Could not start'), 500);
@@ -151,7 +174,9 @@ api.get('/runway', async (c) => {
   const day = dayForCurrentPost();
   await refreshScores(day);
   const r = await readRunway(day);
-  const arts = await readArtsById(r.runway.flatMap((e) => (e.look ? artsIn(e.look) : [])));
+  const arts = await readArtsById(
+    r.runway.flatMap((e) => (e.look ? artsIn(e.look) : []))
+  );
   return c.json<RunwayResponse>({ type: 'runway', ...r, arts });
 });
 
@@ -164,14 +189,38 @@ api.post('/submit', async (c) => {
   } catch {
     return c.json<ErrorResponse>(fail('Bad request'), 400);
   }
-  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image, body.note);
+  const r = await submitFit(
+    dayForCurrentPost(),
+    user,
+    body.look,
+    body.image,
+    body.note
+  );
   if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
-  return c.json<SubmitResponse>({ type: 'submit', entry: r.entry, postedAs: r.postedAs });
+  // the post is committed; stats for the result card are best-effort
+  let extra: Pick<SubmitResponse, 'entries' | 'me'> = {};
+  try {
+    const day = dayForCurrentPost();
+    const [entries, me] = await Promise.all([
+      redis.hLen(keys.entries(day)),
+      readMe(user),
+    ]);
+    extra = { entries, me };
+  } catch (e) {
+    console.log('result stats failed', e);
+  }
+  return c.json<SubmitResponse>({
+    type: 'submit',
+    entry: r.entry,
+    postedAs: r.postedAs,
+    ...extra,
+  });
 });
 
 api.post('/buy', async (c) => {
   const user = await reddit.getCurrentUsername();
-  if (!user) return c.json<ErrorResponse>(fail('Log in to buy characters'), 401);
+  if (!user)
+    return c.json<ErrorResponse>(fail('Log in to buy characters'), 401);
   try {
     const body = await c.req.json<{ species?: unknown }>();
     const r = await buySpecies(user, body.species);
@@ -216,7 +265,8 @@ api.get('/arts', async (c) => {
 
 api.post('/art', async (c) => {
   const user = await reddit.getCurrentUsername();
-  if (!user) return c.json<ErrorResponse>(fail('Log in to publish a print'), 401);
+  if (!user)
+    return c.json<ErrorResponse>(fail('Log in to publish a print'), 401);
   try {
     const body = await c.req.json<{ name?: unknown; px?: unknown }>();
     const r = await createArt(dayForCurrentPost(), user, body.name, body.px);
