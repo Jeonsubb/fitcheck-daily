@@ -188,7 +188,7 @@ Four bugs found in real-Reddit testing of v20, fixed with the repo's earlier fix
 `.harness/play/splash-play.ts` renders the cover offline; `#day=N` picks the situation.
 
 ## v20 + magazine look (Jeonsubb, 2026-12-08)
-- **Skin, not a rewrite.** `src/client/magazine.css` is imported after `index.css` in `game.tsx` and `splash.tsx` and only restyles existing v20 classes (plus a few new ones). Delete that import to get the v19/v20 look back. Fonts are bundled in `public/fonts` (Anton, Archivo, Instrument Serif italic; SIL OFL), one accent colour `--red`.
+- **Skin, not a rewrite.** `src/client/magazine.css` is imported after `index.css` in `game.tsx` and `splash.tsx` and only restyles existing v20 classes (plus a few new ones). Delete that import to get the v19/v20 look back. Fonts are bundled in `public/fonts` (Anton, Archivo; SIL OFL), one accent colour `--red`.
 - **Editor layout.** The 10-tab grid is replaced by four tools on the left of the stage (`GROUPS` in `game.tsx`: Who = Character + Backdrop, Face = Face + Hair, Wear = the six clothing tabs, Prints) and a `.sheet` with a `.rail` of that tool's tabs above the panel. `TABS` still lists every tab (labels come from it). On screens under 680 px tall the tools stack 2×2.
 - **Garment panel order.** Pieces first as one swipeable row (`.grid.hrow`), then colour / pattern / worn-open options for the piece you're wearing (they used to sit above the list and pushed it off short screens).
 - **Feed card.** `splash.tsx` is a magazine cover: the leader (or yesterday's winner) under a FIT CHECK masthead, the situation as the cover line, fit count and time left. `/api/splash` adds `topName`, `topScore`, `winnerScore`, `closed`.
@@ -202,3 +202,7 @@ Four bugs found in real-Reddit testing of v20, fixed with the repo's earlier fix
 - **API**: `GET /api/arts` → `{top, fresh, mine}`; `POST /api/art {name, px}` → `{art}`. `/api/init` and `/api/runway` include `arts` (prints worn by the runway fits, the player's fit and drafts) so the 3D viewer and the editor can draw them.
 - **Client** (`game.tsx`): Tab id `'prints'` (label "Prints"); `PrintsPanel`, `ArtGallery`, `PrintPicker`, `printUrl`, `loadArts`, `addArtsNow` live at the end of the file. CSS for them is the last block of `index.css` (`.make-row`, `.pixgrid`, `.make-side`, `.tiled`, `.namebox`, `.artgrid`, `.art`).
 - Not done: reporting/removing a print (moderation). Deleting `fc:art:{id}` by hand hides it everywhere and blocks posting fits that wear it.
+
+## Name: T.P.O + one type family (Jeonsubb, 2026-12-08)
+- **The game is called T.P.O** (Time · Place · Occasion) everywhere a player sees it: feed-card masthead (with a "Time · Place · Occasion" tagline), header marks, the posted picture's caption, post titles, the pinned runway comment, the winner comment, the comment credit line (`fitCredit`), page titles and the moderator menu item. Internal ids stay as they were: app `fitcheck-daily`, Redis `fc:*` keys, localStorage `fitcheck-*`.
+- **Type**: Anton for the masthead, situations, names and numbers; Archivo for everything else, including the players' quoted lines. No serif, no typewriter face. `--ital` in `magazine.css` now points at Anton. The posted picture's caption is drawn with the same two fonts (`snapshot()` in `doll.ts`); `game.tsx` starts loading them on boot so the canvas has them by the time a fit is posted.

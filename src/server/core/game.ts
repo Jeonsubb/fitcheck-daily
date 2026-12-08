@@ -356,7 +356,7 @@ export const resolveDay = async (day: number): Promise<Entry | null> => {
       try {
         await reddit.submitComment({
           id: postId as `t3_${string}`,
-          text: `👑 **Runway closed.** u/${winner.username} wins Fit Check #${day} (“${bare(dayInfo(day).theme.title)}”) with ${winner.score} upvotes. New theme is up on the subreddit!`,
+          text: `👑 **Runway closed.** u/${winner.username} wins T.P.O #${day} (“${bare(dayInfo(day).theme.title)}”) with ${winner.score} upvotes. New theme is up on the subreddit!`,
         });
       } catch (e) {
         console.log('winner comment skipped', e);
@@ -462,7 +462,7 @@ export const buySpecies = async (
 
 // ---- Reddit-native extras: pinned runway comment, flair, avatar, join
 export const THREAD_TEXT = (day: number, title: string) =>
-  `**The runway for Fit Check #${day}: “${title}”**\n\nEvery picture in the comments below is someone’s fit, styled in 180 seconds in the game above. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks gets paid.`;
+  `**The runway for T.P.O #${day}: “${title}”**\n\nEvery picture in the comments below is someone’s fit, styled in 180 seconds in the game above. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks gets paid.`;
 
 /** The app's pinned comment explaining the runway. Created with the post, or lazily on the first fit. */
 export const ensureThread = async (day: number, postId: string): Promise<string | null> => {

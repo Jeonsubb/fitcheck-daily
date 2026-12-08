@@ -42,7 +42,7 @@ export const cleanNote = (x: unknown): string => {
 };
 /** the credit line under every fit, so the player is named even when the app account posts it */
 export const fitCredit = (day: number, title: string, user: string, secs: number) =>
-  `Fit Check #${day} · “${title}” · styled by u/${user} in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  `T.P.O #${day} · “${title}” · styled by u/${user} in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 // ---------------- Coins ----------------
 export const WELCOME_COINS = 100;

@@ -32,8 +32,8 @@
   "menu": {
     "items": [
       {
-        "label": "Fit Check: post today's theme",
-        "description": "Create today's Fit Check post",
+        "label": "T.P.O: post today's situation",
+        "description": "Create today's T.P.O post",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"

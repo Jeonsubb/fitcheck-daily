@@ -30,7 +30,7 @@ test('the optional fit note is one clean line', () => {
 });
 
 test('every fit comment names the player', () => {
-  assert.equal(fitCredit(3, 'Gym crush', 'ann', 95), 'Fit Check #3 · “Gym crush” · styled by u/ann in 1:35');
+  assert.equal(fitCredit(3, 'Gym crush', 'ann', 95), 'T.P.O #3 · “Gym crush” · styled by u/ann in 1:35');
 });
 
 test('a print must be exactly 12x12, in the palette, and not empty', () => {

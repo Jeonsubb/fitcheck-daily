@@ -79,6 +79,11 @@ import {
   type ArtCreateResponse,
 } from '../shared/api';
 import { createDoll, type Doll } from './three/doll';
+// The posted picture's caption is drawn on a canvas with the magazine fonts: start loading them now.
+if (typeof document !== 'undefined' && 'fonts' in document) {
+  void document.fonts.load('400 34px Anton');
+  void document.fonts.load('700 19px Archivo');
+}
 
 type View = 'intro' | 'edit' | 'confirm' | 'runway';
 type Tab =
@@ -481,7 +486,7 @@ const Intro = ({
       <div className="hdr">
         <div className="hdr-top">
           <span className="mark">
-            <b>FIT CHECK</b>#{data.info.day}
+            <b>T.P.O</b>#{data.info.day}
             <span className="mark-sub"> · today’s situation</span>
           </span>
           <span className="hdr-right">
@@ -576,7 +581,7 @@ const Header = ({
     <div className="hdr">
       <div className="hdr-top">
         <span className="mark">
-          <b>FIT CHECK</b>#{data.info.day}
+          <b>T.P.O</b>#{data.info.day}
           <span className="mark-sub"> · today’s situation</span>
         </span>
         <span className="hdr-right">
@@ -1102,7 +1107,7 @@ const RewardCard = ({
   return (
     <div className="reward" role="dialog" aria-label="Runway payout">
       <div className="reward-card">
-        <div className="sub-h">Fit Check #{r.day} · runway closed</div>
+        <div className="sub-h">T.P.O #{r.day} · runway closed</div>
         <div className="reward-rank">
           {ord(r.rank)} <span>of {r.of} fits</span>
         </div>
@@ -1616,7 +1621,7 @@ const Runway = ({
       <div className="hdr">
         <div className="hdr-top">
           <span className="mark">
-            <b>FIT CHECK</b>#{data.info.day} runway
+            <b>T.P.O</b>#{data.info.day} runway
           </span>
           <span className="cost">{data.entries} fits</span>
         </div>

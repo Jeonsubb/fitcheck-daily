@@ -1,7 +1,7 @@
-/* Fit Check, magazine look. Loaded after index.css and only restyles: every class here already
+/* T.P.O, magazine look. Loaded after index.css and only restyles: every class here already
    exists in the v20 markup (plus .tools/.tool, .sheet/.rail and the .cover feed card).
-   Three typefaces bundled in /public/fonts (SIL OFL): Anton for display, Instrument Serif italic
-   for the situation, Archivo for UI. One accent colour: red. */
+   Two typefaces bundled in /public/fonts (SIL OFL): Anton for the masthead, situations, names and
+   numbers; Archivo for everything else. No serif, no typewriter. One accent colour: red. */
 @font-face {
   font-family: 'Anton';
   src: url('/fonts/anton.woff2') format('woff2');
@@ -12,13 +12,6 @@
   font-family: 'Archivo';
   src: url('/fonts/archivo.woff2') format('woff2');
   font-weight: 400 800;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Instrument Serif';
-  src: url('/fonts/instrument-serif-italic.woff2') format('woff2');
-  font-style: italic;
-  font-weight: 400;
   font-display: swap;
 }
 
@@ -32,7 +25,8 @@
   --red: #ff4a1c;
   --gold: #f2c230;
   --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
-  --ital: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  /* situations, names and quotes: same condensed display face as the masthead */
+  --ital: var(--display);
   --ui: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   /* v20 names, remapped */
   --serif: var(--ui);
@@ -82,7 +76,7 @@ input:focus-visible {
 .theme,
 .hdr .theme,
 .intro .theme {
-  font: italic 400 22px/1.06 var(--ital);
+  font: 400 22px/1.06 var(--ital);
   letter-spacing: -0.005em;
   margin: 5px 0 2px;
 }
@@ -484,7 +478,7 @@ input:focus-visible {
   box-shadow: 0 0 0 1px var(--line);
 }
 .card h3 {
-  font: italic 400 20px/1.1 var(--ital);
+  font: 400 20px/1.1 var(--ital);
 }
 .card .mark {
   color: var(--dim);
@@ -545,7 +539,7 @@ input:focus-visible {
   font-size: 13px;
 }
 .fit.crown .meta > span:first-child {
-  font: italic 400 24px/1.05 var(--ital);
+  font: 400 24px/1.05 var(--ital);
   color: var(--ink);
   word-break: break-word;
 }
@@ -554,7 +548,7 @@ input:focus-visible {
   color: var(--ink);
 }
 .fit .said {
-  font: italic 400 15px/1.25 var(--ital);
+  font: 500 15px/1.25 var(--ui);
   color: var(--ink-2);
   padding: 0 10px 10px;
 }
@@ -581,12 +575,12 @@ input:focus-visible {
   padding: 12px 16px;
 }
 .viewer-top .mark {
-  font: italic 400 20px/1 var(--ital);
+  font: 400 20px/1 var(--ital);
   letter-spacing: 0;
   text-transform: none;
 }
 .viewer-said {
-  font: italic 400 18px/1.25 var(--ital);
+  font: 500 18px/1.25 var(--ui);
 }
 .viewer-img img {
   border: 0;
@@ -614,7 +608,7 @@ input:focus-visible {
   font: 400 clamp(72px, 22vw, 104px) / 0.86 var(--display);
 }
 .reward-rank span {
-  font: italic 400 22px/1 var(--ital);
+  font: 400 22px/1 var(--ital);
   margin-left: 6px;
 }
 .reward-coins {
@@ -680,6 +674,9 @@ input:focus-visible {
   white-space: nowrap;
   z-index: 2;
 }
+.cover .tagline {
+  color: var(--ink-2);
+}
 .cover .issue {
   position: absolute;
   left: 14px;
@@ -729,7 +726,7 @@ input:focus-visible {
   text-transform: uppercase;
 }
 .cover .sit {
-  font: italic 400 clamp(22px, 6.6vw, 28px) / 1.02 var(--ital);
+  font: 400 clamp(22px, 6.6vw, 28px) / 1.02 var(--ital);
   margin-top: 5px;
   overflow-wrap: anywhere;
 }
@@ -870,4 +867,11 @@ input:focus-visible {
 }
 .art .by {
   font: 500 10.5px/1.2 var(--ui);
+}
+
+/* masthead tagline sits between issue number and date */
+@media (max-width: 340px) {
+  .cover .tagline {
+    display: none;
+  }
 }

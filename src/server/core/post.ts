@@ -9,9 +9,9 @@ export const createDailyPost = async (day: number = todayNumber(), force = false
   }
   const info = dayInfo(day);
   const post = await reddit.submitCustomPost({
-    title: `Fit Check #${day}: ${info.theme.title} ${info.theme.blurb}`.trim(),
+    title: `T.P.O #${day}: ${info.theme.title} ${info.theme.blurb}`.trim(),
     postData: { day },
-    textFallback: { text: `Fit Check #${day}: “${bare(info.theme.title)}”. Dress up, post your fit in the comments, upvotes pick the winner. Open on new Reddit or the app to play.` },
+    textFallback: { text: `T.P.O #${day}: “${bare(info.theme.title)}”. Dress up, post your fit in the comments, upvotes pick the winner. Open on new Reddit or the app to play.` },
   });
   await redis.set(keys.posted(day), post.id);
   await ensureThread(day, post.id);

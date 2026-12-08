@@ -6066,11 +6066,12 @@ export const createDoll = (host: HTMLElement): Doll => {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(renderer.domElement, 0, 0, W * SS, H * SS, 0, 0, W, H);
-    g.fillStyle = '#2b211c';
+    g.fillStyle = '#141414';
     g.fillRect(0, H, W, 160);
     g.fillStyle = '#f4efe6';
     // wrap by measured width; a quoted phrase like “u up?” is kept on one line
-    g.font = 'italic 30px Georgia, serif';
+    // the game's magazine type: Anton for the situation, Archivo for the byline
+    g.font = '400 34px Anton, Impact, "Arial Narrow", sans-serif';
     const maxW = W - 64;
     const words = cap.title.match(/“[^”]*”\S*|\S+/g) ?? [];
     let line1 = '';
@@ -6082,11 +6083,11 @@ export const createDoll = (host: HTMLElement): Doll => {
     }
     while (line2 && g.measureText(line2).width > maxW)
       line2 = line2.slice(0, -2) + '…';
-    g.fillText(line1, 32, H + 48);
-    if (line2) g.fillText(line2, 32, H + 84);
-    g.fillStyle = '#f4c542';
-    g.font = 'bold 22px "Courier New", monospace';
-    g.fillText(`FIT CHECK #${cap.day} · u/${cap.user}`, 32, H + 128);
+    g.fillText(line1, 32, H + 50);
+    if (line2) g.fillText(line2, 32, H + 88);
+    g.fillStyle = '#ff4a1c';
+    g.font = '700 19px Archivo, "Helvetica Neue", Arial, sans-serif';
+    g.fillText(`T.P.O #${cap.day}  ·  u/${cap.user}`, 32, H + 132);
     turntable.rotation.y = keepYaw;
     renderer.setPixelRatio(prev);
     resize();

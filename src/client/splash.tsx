@@ -14,7 +14,7 @@ const left = (closesAt: number) => {
 };
 
 // The feed card is a magazine cover: whoever is leading (or yesterday's winner) is the cover
-// star under the FIT CHECK masthead, and today's situation is the cover line.
+// star under the T.P.O masthead, and today's situation is the cover line.
 export const Splash = () => {
   const [d, setD] = useState<SplashResponse | null>(null);
   useEffect(() => {
@@ -33,10 +33,11 @@ export const Splash = () => {
       <img className="bgfill" src={img} alt="" aria-hidden="true" />
       <img className="model" src={img} alt={star ? `u/${star}'s fit` : 'Today’s cover'} />
       <div className="mast" aria-hidden="true">
-        FIT CHECK
+        T.P.O
       </div>
       <div className="issue">
         <span>No. {d?.info.day ?? '…'}</span>
+        <span className="tagline">Time · Place · Occasion</span>
         <span>{date}</span>
       </div>
       {star && (
