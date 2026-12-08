@@ -1,3 +1,12 @@
+<p align="center"><img src="docs/images/banner.jpg" alt="T.P.O: Time · Place · Occasion. A daily dress-up game in your Reddit comments." width="100%"></p>
+
+<p align="center">
+  <b><a href="https://www.reddit.com/r/TPOdaily/">Play on r/TPOdaily</a></b>
+  &nbsp;·&nbsp; <a href="https://youtu.be/0NogvTWTgRA">Watch the 57-second demo</a>
+  &nbsp;·&nbsp; <a href="https://devpost.com/software/t-p-o">Devpost</a>
+  &nbsp;·&nbsp; <a href="https://developers.reddit.com/apps/fitcheck-daily">Devvit app</a>
+</p>
+
 # T.P.O
 
 **Time · Place · Occasion.** A daily dress-up game that lives in a Reddit post.
@@ -6,16 +15,18 @@ Every day brings one situation that calls for a special look. You get 180 second
 
 <table>
   <tr>
-    <td><img src="docs/images/cover.jpg" width="200" alt="Feed card: today's leader on the cover, today's situation as the cover line"></td>
-    <td><img src="docs/images/who.jpg" width="200" alt="Editor: four tools beside the stage, animal characters in the sheet"></td>
-    <td><img src="docs/images/print-wear.jpg" width="200" alt="Wearing a community print drawn by another player"></td>
-    <td><img src="docs/images/confirm.jpg" width="200" alt="The picture that gets posted, with an optional one-line comment"></td>
+    <td><img src="docs/images/cover.jpg" width="190" alt="Feed card: today's leader on the cover, today's situation as the cover line"></td>
+    <td><img src="docs/images/edit.jpg" width="190" alt="Editor: four tools beside the stage, a suit and shades for meeting a secret billionaire dad"></td>
+    <td><img src="docs/images/who.jpg" width="190" alt="Trying on the fox before buying it with coins"></td>
+    <td><img src="docs/images/print-wear.jpg" width="190" alt="Trousers in a pixel print drawn by another player"></td>
+    <td><img src="docs/images/runway.jpg" width="190" alt="The runway: today's leader gets the wide card with the crown"></td>
   </tr>
   <tr>
     <td align="center"><sub>The post in the feed</sub></td>
-    <td align="center"><sub>Who are you today</sub></td>
-    <td align="center"><sub>Wearing someone's print</sub></td>
-    <td align="center"><sub>Your fit, ready to post</sub></td>
+    <td align="center"><sub>Dress for it</sub></td>
+    <td align="center"><sub>Or show up as a fox</sub></td>
+    <td align="center"><sub>Wear someone's print</sub></td>
+    <td align="center"><sub>Upvotes pick the winner</sub></td>
   </tr>
 </table>
 
@@ -33,6 +44,7 @@ Every day brings one situation that calls for a special look. You get 180 second
    - **Face**: 8 expressions, 24 hairstyles, 10 hair colours, skin, brows, makeup.
    - **Wear**: 439 pieces across tops, bottoms, dresses and sets, outerwear, shoes and accessories. Each comes in 19 colours and 13 patterns.
    - **Prints**: wear a pattern another player drew, or draw your own.
+   - The girl and the guy stand differently (feet together and a head tilt, or a wide stance), and every day has its own colour, so no two issues look alike.
 3. **Post it.** The fit is rendered to a picture and posted as a comment on today's post, with an optional one-line caption and a credit line (`T.P.O #2 · “…” · styled by u/you in 1:42`).
 4. **Walk the runway.** Every fit of the day is on the runway in 3D. Voting is just upvoting the comment.
 5. **Crown at 00:00 UTC.** The most upvoted fit wins. The app announces the winner in the thread, the winner is the cover model of the next day's post until someone takes the lead, and user flair shows crowns and streak (`👑 3 · 🔥 5-day streak`).
