@@ -368,7 +368,7 @@ const SitPanel = ({ list, set, sel, setSel }: { list: Situation[]; set: (l: Situ
         <div key={i} className={i === sel ? 'sit on' : 'sit'} onClick={() => setSel(i)}>
           <span className="day">#{i + 1}</span>
           <div>
-            <input value={s.title} placeholder="Situation (e.g. 2 AM. Your ex just texted “u up?”)" onChange={(e) => upd(i, { title: e.target.value })} />
+            <input value={s.title} placeholder="Situation (e.g. Your ex’s wedding. You’re a guest.)" onChange={(e) => upd(i, { title: e.target.value })} />
             <textarea value={s.twist} rows={2} placeholder="Twist (e.g. You’re going. Look like your life got better without them.)" onChange={(e) => upd(i, { twist: e.target.value })} />
           </div>
           <div className="ctl">

@@ -2,7 +2,7 @@
 
 **Time · Place · Occasion.** A daily dress-up game that lives in a Reddit post.
 
-Every day brings one situation with a twist. You get 180 seconds to dress a chibi 3D character for it, the picture goes into the comments under your name, and upvotes pick the winner at 00:00 UTC.
+Every day brings one situation that calls for a special look. You get 180 seconds to dress a chibi 3D character for it, the picture goes into the comments under your name, and upvotes pick the winner at 00:00 UTC.
 
 <table>
   <tr>
@@ -19,11 +19,11 @@ Every day brings one situation with a twist. You get 180 seconds to dress a chib
   </tr>
 </table>
 
-> _“I'm just grabbing my hoodie back” after a breakup._
+> _Your ex’s wedding. You’re a guest._
 >
-> _First trip with your girlfriend. She booked the campsite. It's inside an active volcano._
+> _Court date for 47 parking tickets._
 >
-> _2 AM. Your ex just texted “u up?”_
+> _Abducted by aliens. First impressions matter._
 
 ## How a day goes
 
