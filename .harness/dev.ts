@@ -16,11 +16,13 @@ const rnd = (n: number) => Math.floor(Math.random() * n);
 const app = new Hono();
 app.route('/api', api);
 app.post('/ctl', async (c) => {
-  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean }>();
+  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean; coins?: number }>();
   if (q.shift !== undefined) shift = q.shift;
   if (q.day !== undefined) context.postData = { day: q.day };
   if (q.user) setUser(q.user);
   const day = context.postData.day;
+  // test purse: {user, coins} sets that player's balance
+  if (q.coins !== undefined && q.user) await redis.hSet(keys.wallet(q.user), { coins: String(q.coins), welcomed: '1' });
   if (q.bots) {
     void dayInfo;
     for (const n of Object.keys(BOTS).slice(0, q.bots)) {

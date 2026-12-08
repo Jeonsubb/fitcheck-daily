@@ -39,6 +39,8 @@ export const keys = {
   wallet: (u: string) => `fc:wallet:${u}`,
   /** hash of unlocked item ids and sp:<species> keys */
   owned: (u: string) => `fc:owned:${u}`,
+  /** fit comment id -> `${day}:${username}`, so a deleted comment can be found again */
+  fitByComment: 'fc:fit-by-comment',
   rewards: (d: number) => `fc:${d}:rewards`,
   royalty: (d: number) => `fc:${d}:royalty`,
   art: (id: string) => `fc:art:${id}`,
@@ -118,6 +120,23 @@ export const refreshScores = async (day: number, force = false) => {
   }
 };
 
+/** A player deleted their fit comment (or it was removed): take it off the runway and forget it.
+ *  Devvit Rules ask apps to respect deletions; coins already paid out stay paid. */
+export const forgetFit = async (commentId: string) => {
+  const ref = await redis.hGet(k.fitByComment, commentId);
+  if (!ref) return false;
+  const cut = ref.indexOf(':');
+  const day = Number(ref.slice(0, cut));
+  const user = ref.slice(cut + 1);
+  const s = parse(await redis.hGet(k.entries(day), user));
+  if (s && s.commentId === commentId) {
+    await redis.zRem(k.scores(day), [user]);
+    await redis.hDel(k.entries(day), [user]);
+  }
+  await redis.hDel(k.fitByComment, [commentId]);
+  return true;
+};
+
 export const readRunway = async (day: number, limit = 24): Promise<{ runway: Entry[]; entries: number }> => {
   const [top, entries] = await Promise.all([
     redis.zRange(k.scores(day), 0, limit - 1, { by: 'rank', reverse: true }),
@@ -194,6 +213,7 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
       ...(note ? { note } : {}),
     };
     await redis.hSet(k.entries(day), { [user]: JSON.stringify(stored) });
+    await redis.hSet(k.fitByComment, { [comment.id]: `${day}:${user}` });
     await redis.zAdd(k.scores(day), { member: user, score: 1 });
     await bumpStreak(day, user);
     await payRoyalties(day, user, look);
@@ -320,14 +340,15 @@ export const unlock = async (user: string, kind: unknown, id: unknown): Promise<
     cost = sp.cost;
   } else return { ok: false, message: 'Bad request.' };
   await readWallet(user);
-  if (await redis.hGet(k.owned(user), key)) return { ok: true, wallet: await readWallet(user) };
-  // spend first, refund if it went negative (two taps at once can't overspend)
+  // Claim the item first, so two taps at once can only ever pay once for it…
+  if (!(await redis.hSetNX(k.owned(user), key, String(Date.now())))) return { ok: true, wallet: await readWallet(user) };
+  // …then spend, and undo both if the balance went negative (two different unlocks can't overspend)
   const left = await redis.hIncrBy(k.wallet(user), 'coins', -cost);
   if (left < 0) {
     await redis.hIncrBy(k.wallet(user), 'coins', cost);
+    await redis.hDel(k.owned(user), [key]);
     return { ok: false, message: `You need ${cost - (left + cost)} more coins.` };
   }
-  await redis.hSet(k.owned(user), { [key]: String(Date.now()) });
   return { ok: true, wallet: await readWallet(user) };
 };
 
