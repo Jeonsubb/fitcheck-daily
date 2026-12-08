@@ -126,7 +126,8 @@ const addRim = (
       shader.uniforms['hatch'] = hatchU.hatch;
       shader.uniforms['hatchPx'] = hatchU.hatchPx;
       shader.uniforms['hatchInk'] = hatchU.hatchInk;
-      head += 'uniform float hatch;\nuniform float hatchPx;\nuniform vec3 hatchInk;\n';
+      head +=
+        'uniform float hatch;\nuniform float hatchPx;\nuniform vec3 hatchInk;\n';
     }
     shader.fragmentShader =
       head +
@@ -146,10 +147,13 @@ const addRim = (
 // a stable per-material crease offset: hashed from the colour (or map), never random, so
 // re-dressing the doll doesn't make the folds jump
 const foldOffset = (m: THREE.MeshToonMaterial | THREE.MeshPhongMaterial) => {
-  const key = (m.map ? String(m.map.repeat.x) + (m.map.source.uuid ?? '') : '') + m.color.getHexString();
+  const key =
+    (m.map ? String(m.map.repeat.x) + (m.map.source.uuid ?? '') : '') +
+    m.color.getHexString();
   let h = 2166136261;
-  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
-  const r = (k: number) => (((h >>> (k * 8)) & 255) / 255);
+  for (let i = 0; i < key.length; i++)
+    h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  const r = (k: number) => ((h >>> (k * 8)) & 255) / 255;
   return new THREE.Vector3(r(0), r(1) * 0.15 - 0.075, 2.5 + r(2) * 1.5);
 };
 let maxAniso = 1;
@@ -824,13 +828,27 @@ const torsoR = (y: number) => {
   }
   return TORSO[TORSO.length - 1]![1];
 };
+// The two bodies stand differently. Guy: feet planted wide, arms hanging a little out from the
+// body. Girl: feet close together, hands tucked behind her back (in front when they hold a
+// bag or a prop), head tipped (see HEAD_TILT) and a side-to-side sway when idle. Every limb, sleeve, trouser leg, shoe and
+// bracelet is built from these four points, so clothes follow the pose.
 const SHOULDER = (s: 1 | -1) =>
   new THREE.Vector3((MALE ? 0.385 : 0.36) * s, 2.52, 0);
+// the girl only tucks her hands behind her back when they are empty (no bag or held prop)
+let HANDS_BACK = false;
 const WRIST = (s: 1 | -1) =>
-  new THREE.Vector3((MALE ? 0.56 : 0.53) * s, 1.58, 0.02);
+  MALE
+    ? new THREE.Vector3(0.6 * s, 1.6, 0.0)
+    : HANDS_BACK
+      ? new THREE.Vector3(0.43 * s, 1.64, -0.13)
+      : new THREE.Vector3(0.5 * s, 1.6, 0.04);
 const HIP = (s: 1 | -1) =>
   new THREE.Vector3((MALE ? 0.15 : 0.155) * s, Y.crotch + 0.05, 0);
-const ANKLE = (s: 1 | -1) => new THREE.Vector3(0.14 * s, Y.ankle, 0);
+const ANKLE = (s: 1 | -1) =>
+  new THREE.Vector3((MALE ? 0.205 : 0.108) * s, Y.ankle, MALE ? 0 : 0.015);
+/** head tilt (radians) per body; the girl tips her head toward her right shoulder */
+const HEAD_TILT = () => (MALE ? 0 : 0.13);
+let IDLE_SWAY = 0;
 const lerp3 = (a: THREE.Vector3, b: THREE.Vector3, t: number) =>
   a.clone().lerp(b, t);
 
@@ -5669,7 +5687,6 @@ export type Doll = {
   dispose: () => void;
 };
 
-
 // One outfit is built from hundreds of small meshes (every button, band, fringe strand and
 // its ink hull), and each one costs a draw call in all three render passes. Meshes that share
 // a material are baked into one geometry once the figure is built, which cuts the draw calls
@@ -5819,6 +5836,16 @@ export const createDoll = (host: HTMLElement): Doll => {
     trash.push(figure);
     figure = new THREE.Group();
     setBody(l.body);
+    HANDS_BACK =
+      !MALE &&
+      !(l.acc ?? []).some((a) => {
+        const it = itemById(a.id);
+        return (
+          it?.base === 'held' ||
+          (it?.base === 'bag' &&
+            !['backpack', 'belt', 'crossbody'].includes(String(it.p['type'])))
+        );
+      });
     const bodyG = new THREE.Group();
     const headG = new THREE.Group();
     const mat: Ctx['mat'] = (g, rep = [6, 6], extra = '') => {
@@ -5966,7 +5993,18 @@ export const createDoll = (host: HTMLElement): Doll => {
         Y.head * STYLE.headScale,
       -0.02
     );
-    figure.add(bodyG, headG);
+    // tilt around the neck, not the head's own origin
+    const tilt = HEAD_TILT();
+    if (tilt) {
+      const neckY = STYLE.headY + remapY(1.52) * (STYLE.legLength - 1);
+      const pivot = new THREE.Group();
+      pivot.position.set(0, neckY, 0);
+      headG.position.y -= neckY;
+      pivot.add(headG);
+      pivot.rotation.z = tilt;
+      figure.add(bodyG, pivot);
+    } else figure.add(bodyG, headG);
+    IDLE_SWAY = MALE ? 0 : 1;
     addOutlines(figure);
     mergeByMaterial(figure);
     turntable.add(figure);
@@ -6010,6 +6048,8 @@ export const createDoll = (host: HTMLElement): Doll => {
     const t = (performance.now() - t0) / 1000;
     turntable.rotation.y = yaw;
     turntable.position.y = Math.abs(Math.sin(t * 2.2)) * 0.035 * STYLE.bounce;
+    // the girl sways side to side on the beat; the guy just bobs
+    figure.rotation.z = Math.sin(t * 1.1) * 0.022 * IDLE_SWAY * STYLE.bounce;
     turntable.scale.set(
       1 + Math.sin(t * 4.4) * 0.008 * STYLE.bounce,
       1 - Math.sin(t * 4.4) * 0.008 * STYLE.bounce,
@@ -6047,6 +6087,7 @@ export const createDoll = (host: HTMLElement): Doll => {
     const keepPos = turntable.position.y;
     turntable.position.y = 0;
     turntable.scale.set(1, 1, 1);
+    figure.rotation.z = 0; // the idle sway restarts on the next frame
     syncHatch();
     ink.render(scene, camera);
     emptyTrash();
