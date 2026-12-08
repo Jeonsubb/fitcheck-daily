@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
-import { context, reddit } from '@devvit/web/server';
+import { context, reddit, scheduler } from '@devvit/web/server';
 import { createDailyPost } from '../core/post';
 import {
   artsForModeration,
@@ -14,10 +14,16 @@ export const menu = new Hono();
 
 menu.post('/post-create', async (c) => {
   try {
-    const post = await createDailyPost(undefined, true);
+    // returns today's post if it already exists (no duplicates from repeated taps)
+    const post = await createDailyPost();
+    if (!post.id)
+      return c.json<UiResponse>(
+        { showToast: 'Today’s post is being created. Try again in a minute.' },
+        200
+      );
     return c.json<UiResponse>(
       {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
+        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id.replace(/^t3_/, '')}`,
       },
       200
     );
@@ -128,5 +134,37 @@ forms.post('/remove-print', async (c) => {
   } catch (error) {
     console.error(`remove print: ${error}`);
     return c.json<UiResponse>({ showToast: 'Could not remove' }, 200);
+  }
+});
+
+// Moderators: check that the daily 00:05 UTC job is scheduled for this subreddit, and schedule it
+// if it is missing (the post-creation code ignores a second run on the same day).
+menu.post('/schedule', async (c) => {
+  try {
+    if (!(await isMod()))
+      return c.json<UiResponse>({ showToast: 'Moderators only' }, 200);
+    const jobs = await scheduler.listJobs();
+    const daily = jobs.filter((j) => j.name === 'daily-post' && 'cron' in j);
+    if (daily.length)
+      return c.json<UiResponse>(
+        {
+          showToast: `Daily post is scheduled (${daily.length} job, cron ${(daily[0] as { cron: string }).cron} UTC)`,
+        },
+        200
+      );
+    await scheduler.runJob({ name: 'daily-post', cron: '5 0 * * *' });
+    return c.json<UiResponse>(
+      {
+        showToast:
+          'Daily post was not scheduled. Scheduled it now (00:05 UTC).',
+      },
+      200
+    );
+  } catch (error) {
+    console.error(`schedule check: ${error}`);
+    return c.json<UiResponse>(
+      { showToast: 'Could not check the schedule' },
+      200
+    );
   }
 });

@@ -9,7 +9,11 @@ export const scheduler = new Hono();
 scheduler.post('/daily-post', async (c) => {
   try {
     const today = todayNumber();
-    if (today > 1) await resolveDay(today - 1);
+    // crowning yesterday must never stop today's post
+    if (today > 1)
+      await resolveDay(today - 1).catch((e) =>
+        console.error('resolve failed', e)
+      );
     const post = await createDailyPost(today);
     console.log(`daily post ${post.id} created=${post.created}`);
     return c.json({ status: 'ok' }, 200);

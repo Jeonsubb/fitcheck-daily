@@ -40,3 +40,5 @@ export const redis = {
 };
 export const createServer = undefined;
 export const getServerPort = () => 0;
+
+export const scheduler = { listJobs: async () => [], runJob: async (o: any) => { console.log('RUNJOB', JSON.stringify(o)); return 'job1'; } };

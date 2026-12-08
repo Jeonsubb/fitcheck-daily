@@ -46,6 +46,13 @@
         "endpoint": "/internal/menu/prints"
       },
       {
+        "label": "T.P.O: check the daily schedule",
+        "description": "Make sure tomorrow's post goes up at 00:05 UTC",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/schedule"
+      },
+      {
         "label": "T.P.O (test): replay today",
         "description": "Test subreddit only: reset your round for today",
         "location": "post",

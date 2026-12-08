@@ -1,7 +1,7 @@
 import { context, redis, reddit } from '@devvit/web/server';
 import type { Issue } from '../../shared/api';
 import { dayInfo, todayNumber } from './day';
-import { bare, ensureThread, keys, readWinner } from './game';
+import { bare, ensureThread, keys, readWinner, resolveDay } from './game';
 
 export const createDailyPost = async (
   day: number = todayNumber(),
@@ -10,13 +10,31 @@ export const createDailyPost = async (
   if (!force) {
     const existing = await redis.get(keys.posted(day));
     if (existing) return { id: existing, created: false };
+    // the 00:05 job, a visitor's safety-net call and a moderator can race: only one of them
+    // posts. The lock is a 2-minute lease, so a crash mid-post can't block the day forever.
+    const now = Date.now();
+    if (!(await redis.hSetNX(keys.lock(day), 'post', String(now)))) {
+      const held = Number(await redis.hGet(keys.lock(day), 'post'));
+      if (Number.isFinite(held) && now - held < 120_000)
+        return { id: '', created: false };
+      await redis.hSet(keys.lock(day), { post: String(now) });
+    }
   }
+  try {
+    return await submitDailyPost(day);
+  } catch (e) {
+    if (!force) await redis.hDel(keys.lock(day), ['post']);
+    throw e;
+  }
+};
+
+const submitDailyPost = async (day: number) => {
   const info = dayInfo(day);
   const post = await reddit.submitCustomPost({
     title: `T.P.O #${day}: ${info.theme.title} ${info.theme.blurb}`.trim(),
     postData: { day },
     textFallback: {
-      text: `T.P.O #${day}: “${bare(info.theme.title)}”. Dress up, post your fit in the comments, upvotes pick the winner. Open on new Reddit or the app to play.`,
+      text: `T.P.O #${day}: “${bare(info.theme.title)}” Dress up, post your fit in the comments, upvotes pick the winner. Open on new Reddit or the app to play.`,
     },
   });
   await redis.set(keys.posted(day), post.id);
@@ -86,4 +104,22 @@ export const readIssues = async (exclude: number): Promise<Issue[]> => {
     })
   );
   return rows.filter((x): x is Issue => x !== null);
+};
+
+/** Safety net for the daily job: called when someone opens a closed post. If today's post doesn't
+ *  exist yet (the 00:05 UTC job hasn't run or failed), crown yesterday and post today. Never throws. */
+export const ensureTodayPost = async (): Promise<void> => {
+  try {
+    const today = todayNumber();
+    if (await redis.get(keys.posted(today))) return;
+    // crowning yesterday is best-effort: it must never stop today's post
+    if (today > 1)
+      await resolveDay(today - 1).catch((e) =>
+        console.log('resolve failed', e)
+      );
+    const r = await createDailyPost(today);
+    if (r.created) console.log(`safety net: posted day ${today} (${r.id})`);
+  } catch (e) {
+    console.log('safety net failed', e);
+  }
 };

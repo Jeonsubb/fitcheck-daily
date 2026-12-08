@@ -24,7 +24,7 @@ import {
   readArtsById,
   keys,
 } from '../core/game';
-import { readIssues, todayLink } from '../core/post';
+import { ensureTodayPost, readIssues, todayLink } from '../core/post';
 import { dayInfo, todayNumber } from '../core/day';
 import { artsIn, validateWardrobe } from '../../shared/wardrobe';
 import type {
@@ -54,6 +54,7 @@ api.get('/splash', async (c) => {
     ]);
     const prevWinner = day > 1 ? await readWinner(day - 1) : null;
     const closed = isClosed(day);
+    if (closed) await ensureTodayPost();
     const dayWin = closed ? await readWinner(day).catch(() => null) : null;
     return c.json<SplashResponse>({
       type: 'splash',
@@ -82,8 +83,10 @@ api.get('/init', async (c) => {
   try {
     const day = dayForCurrentPost();
     const user = (await reddit.getCurrentUsername()) ?? null;
-    if (isClosed(day)) await resolveDay(day);
-    else await refreshScores(day);
+    if (isClosed(day)) {
+      await resolveDay(day);
+      await ensureTodayPost();
+    } else await refreshScores(day);
     let yesterday: InitResponse['yesterday'] = null;
     if (day > 1) {
       const w = (await resolveDay(day - 1)) ?? (await readWinner(day - 1));
