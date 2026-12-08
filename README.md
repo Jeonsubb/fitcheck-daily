@@ -10,7 +10,7 @@ Players dress a chibi 3D avatar for the situation, pick how today is going for t
 
 ## How it plays
 1. **Read the situation.** There are 30 situations in rotation, each one with a twist.
-2. **Style a chibi 3D avatar.** Pick from 8 facial expressions. Drag to spin it. There are 8 hair styles and 10 hair colors. The face has skin, brows, eyeshadow, winged liner, blush, lips and freckles. The wardrobe has **300 items, 50 per category**: tops, bottoms, dresses/jumpsuits/sets, outerwear, shoes and accessories, covering the full range of a high-street fashion floor. Every garment comes in 19 colors × 6 patterns (stripes, dots, gingham, flowers, zigzag) with its own pattern color.
+2. **Style a chibi 3D avatar.** Pick from 8 facial expressions. Drag to spin it. There are 8 hair styles and 10 hair colors. The face has skin, eye color, brows, eyeshadow, winged liner, blush, lips and freckles. The wardrobe has **300 items, 50 per category**: tops, bottoms, dresses/jumpsuits/sets, outerwear, shoes and accessories, covering the full range of a high-street fashion floor. Every garment comes in 19 colors × 6 patterns (stripes, dots, gingham, flowers, zigzag) with its own pattern color.
 3. **Point details.** Tap anywhere on the 3D outfit to stick up to 8 decals (stars, hearts, patches, studs…). They wrap onto the garment surface. You can drag, resize and recolor them.
 4. **Post your fit.** The look is rendered to an image and posted **as a comment from your account**, so the comment section literally becomes the runway.
 5. **Upvotes decide.** At 00:00 UTC the most-upvoted fit wins. The winner gets a 👑 flair, the app announces them in the thread, and their fit is shown on the next day's post.

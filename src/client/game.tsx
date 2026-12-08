@@ -14,6 +14,7 @@ import {
   HAIRS,
   ITEMS,
   LIP_COLORS,
+  EYE_COLORS,
   MAX_ACC,
   MAX_STICKERS,
   PATTERNS,
@@ -598,6 +599,8 @@ const FacePanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }
         <Tile key={id} id={id} label={name} on={look.brows === id} onClick={() => setLook({ ...look, brows: id })} />
       ))}
     </div>
+    <div className="sub-h">Eyes</div>
+    <Swatches colors={EYE_COLORS} value={look.eye ?? 0} onPick={(i) => i !== null && setLook({ ...look, eye: i })} />
     <div className="sub-h">Eyeshadow</div>
     <Swatches colors={SHADOW_COLORS} value={look.shadow} allowNone onPick={(i) => setLook({ ...look, shadow: i })} />
     <div className="sub-h">Lips</div>

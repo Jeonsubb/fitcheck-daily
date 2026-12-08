@@ -8,6 +8,7 @@ import {
   COLORS,
   HAIR_COLORS,
   LIP_COLORS,
+  EYE_COLORS,
   SHADOW_COLORS,
   ARTS,
   PRINT_CHARS,
@@ -763,7 +764,7 @@ const addHead = (g: THREE.Group, l: Look) => {
     const richEye = (r0In: number) => {
       const r0 = MALE ? r0In * 0.88 : r0In;
       const r = r0 * STYLE.eyeSize;
-      const iris = new THREE.Color(STYLE.eyeColor);
+      const iris = new THREE.Color(EYE_COLORS[l.eye ?? 0] ?? STYLE.eyeColor);
       onFace(big(r0 * 1.06), ink, ex, ey);
       onFace(big(r0 * 0.86), basic(iris), ex, ey - r * 0.04, 0, 0.001);
       onFace(new THREE.CircleGeometry(r * 0.62, 24, Math.PI, Math.PI).scale(0.82, 0.9, 1), basic(iris.clone().lerp(new THREE.Color('#ffffff'), 0.35)), ex, ey - r * 0.12, 0, 0.0015);
@@ -1815,6 +1816,8 @@ const stickerTexture = (s: Placed['s'], color: string) => {
   return t;
 };
 
+const SPOT_CSS = 'radial-gradient(ellipse 78% 62% at 50% 47%, rgba(255,255,255,0.55), rgba(255,255,255,0.2) 55%, rgba(255,255,255,0) 100%)';
+
 // ---------------- scene ----------------
 export type Focus = 'body' | 'face' | 'feet';
 /** framed height (world units) and the height the camera looks at, per focus */
@@ -1856,8 +1859,10 @@ export const createDoll = (host: HTMLElement): Doll => {
       paperImg.src = paperGrain();
     }
     const st = renderer.domElement.style;
-    st.backgroundImage = STYLE.paper > 0 ? `url(${paperGrain()})` : '';
-    st.backgroundSize = '256px 256px';
+    // a soft pool of light behind the figure, under the paper grain
+    st.backgroundImage = `${STYLE.paper > 0 ? `url(${paperGrain()}), ` : ''}${SPOT_CSS}`;
+    st.backgroundSize = STYLE.paper > 0 ? '256px 256px, 100% 100%' : '100% 100%';
+    st.backgroundRepeat = STYLE.paper > 0 ? 'repeat, no-repeat' : 'no-repeat';
   };
   const syncInk = () => {
     ink.set({ color: STYLE.outlineColor, width: STYLE.lineWidth, strength: STYLE.lineStrength, wobble: STYLE.wobble, paper: STYLE.paper });
@@ -1900,6 +1905,12 @@ export const createDoll = (host: HTMLElement): Doll => {
   shadow.geometry.scale(1, 0.55, 1);
   shadow.position.y = 0.002;
   scene.add(shadow);
+  // a pale round rug to stand on, so the figure is not floating on the backdrop
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.98, 56), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }));
+  floor.rotateX(-Math.PI / 2);
+  floor.position.y = 0.001;
+  floor.userData['noInk'] = true;
+  scene.add(floor);
 
   let figure = new THREE.Group();
   let stickerMeshes: THREE.Mesh[] = [];
@@ -2158,6 +2169,12 @@ export const createDoll = (host: HTMLElement): Doll => {
     out.height = H + 160;
     const g = out.getContext('2d')!;
     g.fillStyle = BACKDROPS[current?.bg ?? 0] ?? '#f2e6d0';
+    g.fillRect(0, 0, W, H);
+    const spot = g.createRadialGradient(W / 2, H * 0.47, 0, W / 2, H * 0.47, H * 0.56);
+    spot.addColorStop(0, 'rgba(255,255,255,0.55)');
+    spot.addColorStop(0.55, 'rgba(255,255,255,0.22)');
+    spot.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = spot;
     g.fillRect(0, 0, W, H);
     if (STYLE.paper > 0 && paperImg?.complete) {
       g.globalAlpha = Math.min(1, STYLE.paper);

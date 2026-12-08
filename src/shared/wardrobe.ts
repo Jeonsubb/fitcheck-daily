@@ -66,6 +66,8 @@ export const HAIR_COLORS = ['#1e1814', '#3b2a1f', '#6b4428', '#a8743f', '#e1c27a
 export const LIP_COLORS = ['#c96a6a', '#b0283a', '#e0607e', '#8e3b5c', '#d9826b', '#5a2a3a'];
 export const SHADOW_COLORS = ['#c58bd6', '#d9a066', '#6fa0d9', '#e07a8a', '#7fbf8f', '#c9b38a'];
 export const BLUSH_COLORS = ['#f09a9a', '#f0a77a', '#e88bb8'];
+/** iris colors; index 0 is the original brown, so looks saved without `eye` are unchanged */
+export const EYE_COLORS = ['#4a2f22', '#7a4a26', '#3f6b4a', '#3d6fa8', '#6b7480', '#7a4f9c', '#1f1a18'];
 export const BACKDROPS: string[] = STYLE.backdrops;
 
 export const HAIRS: [string, string][] = [
@@ -177,6 +179,8 @@ export type Look = {
   blush: number | null;
   lips: number;
   freckles: boolean;
+  /** EYE_COLORS index; optional so older saved looks stay valid */
+  eye?: number;
   face?: string;
   top: Garment | null;
   bottom: Garment | null;
@@ -369,6 +373,7 @@ export const validateLook = (x: unknown): Look | null => {
   if (!HAIRS.some(([id]) => id === l['hair']) || !BROWS.some(([id]) => id === l['brows'])) return null;
   if (!(l['shadow'] === null || inRange(l['shadow'], SHADOW_COLORS.length))) return null;
   if (!(l['blush'] === null || inRange(l['blush'], BLUSH_COLORS.length))) return null;
+  if (!(l['eye'] === undefined || inRange(l['eye'], EYE_COLORS.length))) return null;
   if (!(l['body'] === undefined || l['body'] === 'f' || l['body'] === 'm')) return null;
   if (!slotOk('top') || !slotOk('bottom') || !slotOk('dress') || !slotOk('outer') || !slotOk('shoes')) return null;
   if (l['dress'] !== null && (l['top'] !== null || l['bottom'] !== null)) return null;
