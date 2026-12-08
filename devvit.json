@@ -37,6 +37,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
+      },
+      {
+        "label": "T.P.O (test): replay today",
+        "description": "Test subreddit only: reset your round for today",
+        "location": "post",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/replay"
       }
     ]
   },

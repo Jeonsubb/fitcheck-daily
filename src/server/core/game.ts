@@ -126,6 +126,17 @@ export const startRound = async (
   return (await readStart(day, user)) ?? Date.now();
 };
 
+/** Test subreddit only: wipe the caller's round for `day` so the whole flow (timer, music,
+ *  posting) can be played again. The old comment stays on Reddit but leaves the runway. */
+export const TEST_SUBREDDIT = 'fitcheck_daily_dev';
+export const replayRound = async (day: number, user: string) => {
+  const s = parse(await redis.hGet(k.entries(day), user));
+  if (s?.commentId) await redis.hDel(k.fitByComment, [s.commentId]);
+  await redis.hDel(k.entries(day), [user]);
+  await redis.zRem(k.scores(day), [user]);
+  await redis.hDel(k.start(day), [user]);
+};
+
 export const readMine = async (
   day: number,
   user: string | null
