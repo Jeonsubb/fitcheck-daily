@@ -64,3 +64,26 @@ export const lockedSpecies = (
   const sp = SPECIES.find((x) => x.id === (l.species ?? 'human')) ?? SPECIES[0]!;
   return sp.cost > 0 && !new Set(owned).has(sp.id) ? sp : null;
 };
+
+// ---------------- Community prints (player-made assets) ----------------
+// A print is a 12x12 pixel tile drawn in the garment palette. Anyone can publish one; anyone
+// can wear it on any garment that takes a pattern. Clothes stay free; the maker earns ROYALTY
+// coins the first time each other player posts a fit wearing it on a given day.
+export const ROYALTY = 5;
+export const MAX_PRINTS_PER_DAY = 3;
+export const PRINT_SIZE = 12;
+/** one char per pixel: '.' = see-through to the garment color, '0'-'9','a'-'z' = COLORS index */
+export const PRINT_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
+export type ArtDef = { id: string; name: string; by: string; px: string; uses: number; at: number };
+export const isArtId = (x: unknown): x is string => typeof x === 'string' && /^p[0-9a-z]{3,16}$/.test(x);
+/** a print is exactly 12x12, only palette chars (below `colors`), and not empty */
+export const validPx = (px: unknown, colors = PRINT_CHARS.length): px is string =>
+  typeof px === 'string' &&
+  px.length === PRINT_SIZE * PRINT_SIZE &&
+  [...px].every((c) => c === '.' || (PRINT_CHARS.indexOf(c) >= 0 && PRINT_CHARS.indexOf(c) < colors)) &&
+  /[^.]/.test(px);
+export const cleanArtName = (x: unknown): string | null => {
+  if (typeof x !== 'string') return null;
+  const t = x.replace(/[^\w '’!?&-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return t.length >= 2 ? t : null;
+};

@@ -12,6 +12,14 @@ import {
   validateWardrobe,
   type Look,
   type Wardrobe,
+  COLORS,
+  MAX_PRINTS_PER_DAY,
+  ROYALTY,
+  artsIn,
+  cleanArtName,
+  isArtId,
+  validPx,
+  type ArtDef,
 } from '../../shared/wardrobe';
 import {
   ROUND_SECONDS,
@@ -42,6 +50,14 @@ export const keys = {
   rewards: (d: number) => `fc:${d}:rewards`,
   /** the app's pinned comment that explains a day's runway */
   thread: (d: number) => `fc:${d}:thread`,
+  /** community prints: one JSON per print, ranked lists, per-day counters */
+  art: (id: string) => `fc:art:${id}`,
+  artsTop: 'fc:arts:top',
+  artsNew: 'fc:arts:new',
+  artsBy: (u: string) => `fc:arts:by:${u}`,
+  artCount: (d: number) => `fc:${d}:artcount`,
+  /** hash: `${printId}:${wearer}` → '1', so a maker is paid once per wearer per day */
+  royalty: (d: number) => `fc:${d}:royalty`,
 };
 const k = keys;
 // situations can contain their own quotes (“u up?”); strip them before wrapping the title in quotes
@@ -207,6 +223,9 @@ export const submitFit = async (
   const locked = lockedSpecies(look, owned);
   if (locked)
     return { ok: false, message: `Buy the ${locked.name} first (${locked.cost} coins).` };
+  for (const a of artsIn(look))
+    if (!(await redis.get(k.art(a))))
+      return { ok: false, message: 'One of your prints was removed. Pick another.' };
   const started = await readStart(day, user);
   if (!started)
     return { ok: false, message: 'Start the 180-second round first.' };
@@ -272,6 +291,7 @@ export const submitFit = async (
     await redis.hSet(k.fitByComment, { [comment.id]: `${day}:${user}` });
     await redis.zAdd(k.scores(day), { member: user, score: 1 });
     await bumpStreak(day, user);
+    await payRoyalties(day, user, look);
     await syncFlair(user);
     return { ok: true, entry: toEntry(user, stored, 1), postedAs };
   } catch (e) {
@@ -493,3 +513,93 @@ export const joinSubreddit = async (user: string) => {
   await reddit.subscribeToCurrentSubreddit();
   await redis.hSet(k.user(user), { joined: '1' });
 };
+
+// ---- community prints (player-made 12x12 pixel patterns anyone can wear)
+const parseArt = (raw: string | undefined | null): ArtDef | null => {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ArtDef;
+  } catch {
+    return null;
+  }
+};
+
+/** The maker earns ROYALTY coins the first time each other player posts a fit wearing the print
+ *  that day. Every wear counts toward the print's popularity. */
+const payRoyalties = async (day: number, user: string, look: Look) => {
+  for (const id of artsIn(look)) {
+    const art = parseArt(await redis.get(k.art(id)));
+    if (!art) continue;
+    await redis.zIncrBy(k.artsTop, id, 1);
+    await redis.set(k.art(id), JSON.stringify({ ...art, uses: art.uses + 1 }));
+    if (art.by === user) continue;
+    if (!(await redis.hSetNX(k.royalty(day), `${id}:${user}`, '1'))) continue;
+    await redis.hIncrBy(k.wallet(art.by), 'coins', ROYALTY);
+  }
+};
+
+export type ArtResult = { ok: true; art: ArtDef } | { ok: false; message: string };
+export const createArt = async (
+  day: number,
+  user: string,
+  rawName: unknown,
+  rawPx: unknown
+): Promise<ArtResult> => {
+  const name = cleanArtName(rawName);
+  if (!name)
+    return { ok: false, message: 'Give your print a name (2–24 letters).' };
+  if (!validPx(rawPx, COLORS.length))
+    return { ok: false, message: 'Draw something first.' };
+  const n = await redis.hIncrBy(k.artCount(day), user, 1);
+  if (n > MAX_PRINTS_PER_DAY) {
+    await redis.hIncrBy(k.artCount(day), user, -1);
+    return {
+      ok: false,
+      message: `${MAX_PRINTS_PER_DAY} new prints a day. Come back tomorrow!`,
+    };
+  }
+  const id =
+    'p' +
+    Date.now().toString(36) +
+    Math.floor(Math.random() * 1296)
+      .toString(36)
+      .padStart(2, '0');
+  if (!isArtId(id)) return { ok: false, message: 'Try again.' };
+  const art: ArtDef = { id, name, by: user, px: rawPx, uses: 0, at: Date.now() };
+  await redis.set(k.art(id), JSON.stringify(art));
+  await redis.zAdd(k.artsTop, { member: id, score: 0 });
+  await redis.zAdd(k.artsNew, { member: id, score: art.at });
+  await redis.zAdd(k.artsBy(user), { member: id, score: art.at });
+  return { ok: true, art };
+};
+
+const loadArts = async (ids: string[]): Promise<ArtDef[]> => {
+  const out: ArtDef[] = [];
+  for (const id of ids) {
+    if (!isArtId(id)) continue;
+    const a = parseArt(await redis.get(k.art(id)));
+    if (a) out.push(a);
+  }
+  return out;
+};
+
+/** the gallery: most worn, newest, and the player's own */
+export const readArts = async (user: string | null) => {
+  const [top, fresh, mine] = await Promise.all([
+    redis.zRange(k.artsTop, 0, 23, { by: 'rank', reverse: true }),
+    redis.zRange(k.artsNew, 0, 23, { by: 'rank', reverse: true }),
+    user
+      ? redis.zRange(k.artsBy(user), 0, 11, { by: 'rank', reverse: true })
+      : Promise.resolve([]),
+  ]);
+  const [t, f, m] = await Promise.all([
+    loadArts(top.map((x) => x.member)),
+    loadArts(fresh.map((x) => x.member)),
+    loadArts(mine.map((x) => x.member)),
+  ]);
+  return { top: t, fresh: f, mine: m };
+};
+
+/** the prints worn by some looks (runway fits, the player's drafts), so the client can draw them */
+export const readArtsById = async (ids: string[]) =>
+  loadArts([...new Set(ids)].slice(0, 60));

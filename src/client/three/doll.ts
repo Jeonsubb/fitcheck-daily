@@ -17,6 +17,9 @@ import {
   type Garment,
   type Look,
   type Pattern,
+  ARTS,
+  PRINT_CHARS,
+  PRINT_SIZE,
 } from '../../shared/wardrobe';
 
 const INK = 0x2b211c;
@@ -519,6 +522,36 @@ const patternTexture = (
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  patternCache.set(key, t);
+  return t;
+};
+
+// Community print: the 12x12 pixel tile over the garment color, crisp (nearest) pixels.
+// Cached by print id + garment color, so toon()'s repeatCache keeps reusing the same copy.
+const artTexture = (artId: string, bg: string): THREE.Texture | null => {
+  const art = ARTS.get(artId);
+  if (!art) return null;
+  const key = `art|${artId}|${bg}`;
+  const hit = patternCache.get(key);
+  if (hit) return hit;
+  const N = PRINT_SIZE;
+  const cell = 8;
+  const c = document.createElement('canvas');
+  c.width = c.height = N * cell;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < N * N; i++) {
+    const k = PRINT_CHARS.indexOf(art.px[i] ?? '.');
+    if (k < 0) continue;
+    g.fillStyle = col(k);
+    g.fillRect((i % N) * cell, Math.floor(i / N) * cell, cell, cell);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;
   patternCache.set(key, t);
   return t;
@@ -5791,12 +5824,15 @@ export const createDoll = (host: HTMLElement): Doll => {
     const mat: Ctx['mat'] = (g, rep = [6, 6], extra = '') => {
       const it = itemById(g.id);
       const sheen = it?.p['sheen'];
-      const tex = patternTexture(
-        g.pattern,
-        col(g.color),
-        col(g.pcolor),
-        extra === 'dark' ? '' : extra
-      );
+      const tex =
+        g.pattern === 'print' && g.art
+          ? artTexture(g.art, col(g.color))
+          : patternTexture(
+              g.pattern,
+              col(g.color),
+              col(g.pcolor),
+              extra === 'dark' ? '' : extra
+            );
       const folds =
         !!it && it.slot !== 'acc' && it.slot !== 'shoes' && extra !== 'knit';
       // line patterns at chibi scale: fewer, bolder repeats so stripes/checks stay readable in
@@ -5804,7 +5840,8 @@ export const createDoll = (host: HTMLElement): Doll => {
       if (
         g.pattern === 'stripes' ||
         g.pattern === 'check' ||
-        g.pattern === 'zigzag'
+        g.pattern === 'zigzag' ||
+        g.pattern === 'print'
       )
         rep = [Math.max(1, rep[0] * 0.6), Math.max(1, rep[1] * 0.6)];
       // big motifs (cow spots, tie-dye rings...) read best at about two tiles around the body

@@ -19,9 +19,12 @@ import {
   seenReward,
   readProfile,
   joinSubreddit,
+  createArt,
+  readArts,
+  readArtsById,
 } from '../core/game';
 import { dayInfo, todayNumber } from '../core/day';
-import { validateWardrobe } from '../../shared/wardrobe';
+import { artsIn, validateWardrobe } from '../../shared/wardrobe';
 import type {
   ErrorResponse,
   InitResponse,
@@ -31,6 +34,8 @@ import type {
   SubmitRequest,
   SubmitResponse,
   BuyResponse,
+  ArtsResponse,
+  ArtCreateResponse,
 } from '../../shared/api';
 
 export const api = new Hono();
@@ -50,6 +55,10 @@ api.get('/splash', async (c) => {
       topImage: runway[0]?.mediaUrl ?? null,
       winnerImage: prevWinner?.mediaUrl ?? null,
       winnerName: prevWinner?.username ?? null,
+      topName: runway[0]?.username ?? null,
+      topScore: runway[0]?.score ?? 0,
+      winnerScore: prevWinner?.score ?? 0,
+      closed: isClosed(day),
     });
   } catch (e) {
     console.error('splash', e);
@@ -96,6 +105,11 @@ api.get('/init', async (c) => {
       avatar: profile.avatar,
       subreddit: context.subredditName ?? null,
       joined: profile.joined,
+      arts: await readArtsById([
+        ...runway.flatMap((e) => (e.look ? artsIn(e.look) : [])),
+        ...(mine?.look ? artsIn(mine.look) : []),
+        ...(draft ? [...artsIn(draft.looks.f), ...artsIn(draft.looks.m)] : []),
+      ]),
     });
   } catch (e) {
     console.error('init', e);
@@ -137,7 +151,8 @@ api.get('/runway', async (c) => {
   const day = dayForCurrentPost();
   await refreshScores(day);
   const r = await readRunway(day);
-  return c.json<RunwayResponse>({ type: 'runway', ...r });
+  const arts = await readArtsById(r.runway.flatMap((e) => (e.look ? artsIn(e.look) : [])));
+  return c.json<RunwayResponse>({ type: 'runway', ...r, arts });
 });
 
 api.post('/submit', async (c) => {
@@ -185,5 +200,30 @@ api.post('/join', async (c) => {
   } catch (e) {
     console.error('join', e);
     return c.json<ErrorResponse>(fail('Could not join'), 500);
+  }
+});
+
+// Community prints: the gallery, and publishing a new one.
+api.get('/arts', async (c) => {
+  try {
+    const user = (await reddit.getCurrentUsername()) ?? null;
+    return c.json<ArtsResponse>({ type: 'arts', ...(await readArts(user)) });
+  } catch (e) {
+    console.error('arts', e);
+    return c.json<ErrorResponse>(fail('Could not load prints'), 500);
+  }
+});
+
+api.post('/art', async (c) => {
+  const user = await reddit.getCurrentUsername();
+  if (!user) return c.json<ErrorResponse>(fail('Log in to publish a print'), 401);
+  try {
+    const body = await c.req.json<{ name?: unknown; px?: unknown }>();
+    const r = await createArt(dayForCurrentPost(), user, body.name, body.px);
+    if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
+    return c.json<ArtCreateResponse>({ type: 'art', art: r.art });
+  } catch (e) {
+    console.error('art', e);
+    return c.json<ErrorResponse>(fail('Could not publish'), 500);
   }
 });

@@ -8,6 +8,7 @@ import {
   unlock as unlockBgm,
 } from './bgm';
 import './index.css';
+import './magazine.css';
 
 import {
   StrictMode,
@@ -55,6 +56,13 @@ import {
   type Pattern,
   type SpeciesDef,
   NOTE_MAX,
+  ARTS,
+  addArts,
+  PRINT_SIZE,
+  PRINT_CHARS,
+  MAX_PRINTS_PER_DAY,
+  ROYALTY,
+  type ArtDef,
 } from '../shared/wardrobe';
 import {
   ROUND_SECONDS,
@@ -67,6 +75,8 @@ import {
   type RunwayResponse,
   type StartResponse,
   type SubmitResponse,
+  type ArtsResponse,
+  type ArtCreateResponse,
 } from '../shared/api';
 import { createDoll, type Doll } from './three/doll';
 
@@ -81,6 +91,7 @@ type Tab =
   | 'outer'
   | 'shoes'
   | 'acc'
+  | 'prints'
   | 'bg';
 const TABS: [Tab, string][] = [
   ['char', 'Character'],
@@ -92,8 +103,25 @@ const TABS: [Tab, string][] = [
   ['outer', 'Outer'],
   ['shoes', 'Shoes'],
   ['acc', 'Accessories'],
+  ['prints', 'Prints'],
   ['bg', 'Backdrop'],
 ];
+// The editor's four tools; each opens its tabs in the bottom sheet. (TABS above keeps the full list.)
+type Group = 'who' | 'face' | 'wear' | 'make';
+const GROUPS: { id: Group; label: string; tabs: Tab[] }[] = [
+  { id: 'who', label: 'Who', tabs: ['char', 'bg'] },
+  { id: 'face', label: 'Face', tabs: ['face', 'hair'] },
+  { id: 'wear', label: 'Wear', tabs: ['top', 'bottom', 'dress', 'outer', 'shoes', 'acc'] },
+  { id: 'make', label: 'Prints', tabs: ['prints'] },
+];
+const GROUP_ICON: Record<Group, string> = {
+  who: '<circle cx="12" cy="9" r="4"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/>',
+  face: '<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10.5" r=".8" fill="currentColor"/><circle cx="15" cy="10.5" r=".8" fill="currentColor"/><path d="M9 15c1.8 1.4 4.2 1.4 6 0"/>',
+  wear: '<path d="M8 4l4 2 4-2 4 4-3 3v9H7v-9L4 8z"/>',
+  make: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+};
+const tabLabel = (t: Tab) => TABS.find(([x]) => x === t)?.[1] ?? t;
+
 // character thumbnails: one row in /species.webp, in SPECIES order (tools/build-icons.mjs)
 const speciesPic = (i: number): CSSProperties => ({
   backgroundSize: `${SPECIES.length * 100}% 100%`,
@@ -189,6 +217,7 @@ export const App = () => {
           if (server) setWd((w) => (server.at > w.at ? server : w));
         }
         synced.current = true;
+        addArtsNow(d.arts);
         if (d.wallet) setWallet(d.wallet);
         if (d.startedAt !== null)
           setDeadline(
@@ -594,6 +623,8 @@ const Editor = ({
   onRunway: () => void;
 }) => {
   const [tab, setTab] = useState<Tab>('char');
+  const group = GROUPS.find((g) => g.tabs.includes(tab)) ?? GROUPS[0]!;
+  const stop = (e: RPointerEvent<HTMLElement>) => e.stopPropagation();
   const locked = lockedSpecies(look, wallet.owned);
   const [buying, setBuying] = useState(false);
   const buyLocked = async () => {
@@ -620,9 +651,11 @@ const Editor = ({
       dollRef.current = null;
     };
   }, []);
+  // community prints load after the outfit can already be on screen: redraw when they arrive
+  const artsVer = useArtsVersion();
   useEffect(() => {
     dollRef.current?.setLook(look);
-  }, [look]);
+  }, [look, artsVer]);
   // round music: plays while styling, stops when the editor closes (post, time up, runway)
   useEffect(() => {
     if (deadline !== undefined && isUnlocked()) playBgm(deadline);
@@ -700,6 +733,27 @@ const Editor = ({
       >
         <div className="doll3d" ref={hostRef} />
         <BodySwitch body={look.body ?? 'f'} setBody={setBody} />
+        <div className="tools" onPointerDown={stop}>
+          {GROUPS.map((g) => (
+            <button
+              key={g.id}
+              className={`tool ${group.id === g.id ? 'on' : ''}`}
+              onClick={() => setTab(g.tabs[0]!)}
+              aria-pressed={group.id === g.id}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                dangerouslySetInnerHTML={{ __html: GROUP_ICON[g.id] }}
+              />
+              {g.label}
+            </button>
+          ))}
+        </div>
         {locked && (
           <div className="trybar" onPointerDown={(e) => e.stopPropagation()}>
             <span>Trying on: {locked.name}</span>
@@ -724,14 +778,17 @@ const Editor = ({
           <span>drag to spin</span>
         </div>
       </div>
-      <div className="tabs">
-        {TABS.map(([t, label]) => (
+      <div className="sheet">
+      <div className="rail" role="tablist">
+        {group.tabs.map((t) => (
           <button
             key={t}
-            className={`tab ${tab === t ? 'on' : ''}`}
+            role="tab"
+            aria-selected={tab === t}
+            className={tab === t ? 'on' : ''}
             onClick={() => setTab(t)}
           >
-            {label}
+            {tabLabel(t)}
           </button>
         ))}
       </div>
@@ -756,6 +813,7 @@ const Editor = ({
             setFocus={setAccFocus}
           />
         )}
+        {tab === 'prints' && <PrintsPanel look={look} setLook={setLook} />}
         {tab === 'bg' && (
           <>
             <div className="sub-h">Backdrop</div>
@@ -771,6 +829,7 @@ const Editor = ({
             </div>
           </>
         )}
+      </div>
       </div>
       <div className="foot">
         <div className="row">
@@ -1173,13 +1232,26 @@ const GarmentOptions = ({
                 {p === 'check' ? 'gingham' : p === 'tiedye' ? 'tie-dye' : p}
               </button>
             ))}
+            <button
+              className={`chip ${g.pattern === 'print' ? 'on' : ''}`}
+              onClick={() => {
+                const first = g.art ?? [...ARTS.keys()][0];
+                if (first) onChange({ ...g, pattern: 'print', art: first });
+                else onChange({ ...g, pattern: 'print' });
+              }}
+            >
+              community print
+            </button>
           </div>
+          {g.pattern === 'print' && <PrintPicker g={g} onChange={onChange} />}
         </>
       )}
-      {it && (it.twoTone || (it.patternable && g.pattern !== 'solid')) && (
+      {it &&
+        (it.twoTone ||
+          (it.patternable && g.pattern !== 'solid' && g.pattern !== 'print')) && (
         <>
           <div className="sub-h">
-            {g.pattern !== 'solid' ? 'Pattern color' : 'Accent color'}
+            {g.pattern !== 'solid' && g.pattern !== 'print' ? 'Pattern color' : 'Accent color'}
           </div>
           <Swatches
             colors={COLORS.map((c) => c.hex)}
@@ -1290,23 +1362,6 @@ const GarmentPanel = ({
   const items = all.filter((i) => base === 'all' || i.base === base);
   return (
     <>
-      {cur && slot === 'outer' && !itemById(cur.id)?.p['cape'] && (
-        <div className="chips" style={{ marginTop: 4 }}>
-          <button
-            className={`chip ${!cur.zip ? 'on' : ''}`}
-            onClick={() => set({ ...cur, zip: false })}
-          >
-            Worn open
-          </button>
-          <button
-            className={`chip ${cur.zip ? 'on' : ''}`}
-            onClick={() => set({ ...cur, zip: true })}
-          >
-            Zipped / buttoned
-          </button>
-        </div>
-      )}
-      {cur && <GarmentOptions g={cur} onChange={set} />}
       <BodyFilter body={body} all={everything} setAll={setEverything} />
       <div className="sub-h">
         {slot === 'dress'
@@ -1314,7 +1369,8 @@ const GarmentPanel = ({
           : `Pick one · ${all.length} styles`}
       </div>
       <BaseFilter items={all} value={base} onPick={setBase} />
-      <div className="grid">
+      {/* pieces first as one swipeable row, then colour and options for the one you're wearing */}
+      <div className="grid hrow">
         <button
           className={`tile txt none ${cur ? '' : 'on'}`}
           onClick={() => set(null)}
@@ -1349,6 +1405,23 @@ const GarmentPanel = ({
           />
         ))}
       </div>
+      {cur && slot === 'outer' && !itemById(cur.id)?.p['cape'] && (
+        <div className="chips" style={{ marginTop: 12 }}>
+          <button
+            className={`chip ${!cur.zip ? 'on' : ''}`}
+            onClick={() => set({ ...cur, zip: false })}
+          >
+            Worn open
+          </button>
+          <button
+            className={`chip ${cur.zip ? 'on' : ''}`}
+            onClick={() => set({ ...cur, zip: true })}
+          >
+            Zipped / buttoned
+          </button>
+        </div>
+      )}
+      {cur && <GarmentOptions g={cur} onChange={set} />}
     </>
   );
 };
@@ -1513,6 +1586,7 @@ const Runway = ({
     setBusy(true);
     try {
       const r: RunwayResponse = await (await fetch('/api/runway')).json();
+      addArtsNow(r.arts);
       setData({
         ...data,
         runway: r.runway,
@@ -1724,6 +1798,323 @@ const FitViewer = ({
           </button>
         </div>
       </div>
+    </div>
+  );
+};
+
+
+// ---- community prints: player-made 12x12 pixel patterns anyone can wear ----
+// The doll draws prints from the shared ARTS registry; components that show prints re-render
+// when new ones arrive (from /api/init, /api/runway, /api/arts or a publish).
+let artsVer = 0;
+const artsSubs = new Set<() => void>();
+const addArtsNow = (list: ArtDef[] | undefined) => {
+  if (!list || list.length === 0) return;
+  addArts(list);
+  artsVer += 1;
+  artsSubs.forEach((f) => f());
+};
+const useArtsVersion = () => {
+  const [, setV] = useState(0);
+  useEffect(() => {
+    const f = () => setV(artsVer);
+    artsSubs.add(f);
+    return () => {
+      artsSubs.delete(f);
+    };
+  }, []);
+  return artsVer;
+};
+let artsLoad: Promise<ArtsResponse | null> | null = null;
+const loadArts = (force = false) => {
+  if (!artsLoad || force)
+    artsLoad = fetch('/api/arts')
+      .then((r) => (r.ok ? (r.json() as Promise<ArtsResponse>) : null))
+      .then((d) => {
+        if (d) addArtsNow([...d.top, ...d.fresh, ...d.mine]);
+        return d;
+      })
+      .catch(() => null);
+  return artsLoad;
+};
+const printUrlCache = new Map<string, string>();
+/** a print as a small image (one tile), for galleries and the editor preview */
+const printUrl = (px: string, bg = '#f4efe6', cell = 4, tiles = 1) => {
+  const key = `${px}|${bg}|${cell}|${tiles}`;
+  const hit = printUrlCache.get(key);
+  if (hit) return hit;
+  const N = PRINT_SIZE;
+  const c = document.createElement('canvas');
+  c.width = c.height = N * cell * tiles;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  for (let ty = 0; ty < tiles; ty++)
+    for (let tx = 0; tx < tiles; tx++)
+      for (let i = 0; i < N * N; i++) {
+        const k = PRINT_CHARS.indexOf(px[i] ?? '.');
+        if (k < 0) continue;
+        g.fillStyle = COLORS[k]?.hex ?? '#000';
+        g.fillRect(
+          (tx * N + (i % N)) * cell,
+          (ty * N + Math.floor(i / N)) * cell,
+          cell,
+          cell
+        );
+      }
+  const u = c.toDataURL();
+  printUrlCache.set(key, u);
+  return u;
+};
+
+type ArtList = 'top' | 'fresh' | 'mine';
+const ArtGallery = ({
+  bg,
+  current,
+  onPick,
+}: {
+  bg: string | undefined;
+  current: string | undefined;
+  onPick: (a: ArtDef) => void;
+}) => {
+  const [arts, setArts] = useState<ArtsResponse | null>(null);
+  const [list, setList] = useState<ArtList>('top');
+  // refetched lists (after a publish) bump the version; pick up the latest one
+  const ver = useArtsVersion();
+  useEffect(() => {
+    void loadArts().then(setArts);
+  }, [ver]);
+  const shown = arts ? arts[list] : [];
+  return (
+    <>
+      <div className="chips">
+        {(['top', 'fresh', 'mine'] as const).map((t) => (
+          <button
+            key={t}
+            className={`chip ${list === t ? 'on' : ''}`}
+            onClick={() => setList(t)}
+          >
+            {t === 'top' ? 'Most worn' : t === 'fresh' ? 'New' : 'Mine'}
+          </button>
+        ))}
+      </div>
+      {!arts && <div className="note">Loading prints…</div>}
+      {arts && shown.length === 0 && (
+        <div className="note">
+          {list === 'mine'
+            ? 'Draw one in the Prints tab.'
+            : 'No prints yet. Be the first: Prints tab.'}
+        </div>
+      )}
+      <div className="artgrid">
+        {shown.map((a) => (
+          <button
+            key={a.id}
+            className={`art ${current === a.id ? 'on' : ''}`}
+            onClick={() => onPick(a)}
+            title={`${a.name} by u/${a.by}`}
+          >
+            <img src={printUrl(a.px, bg, 3, 2)} alt="" />
+            <span className="nm">{a.name}</span>
+            <span className="by">
+              u/{a.by} · {a.uses}×
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+};
+
+// picking a community print for the garment being edited
+const PrintPicker = ({
+  g,
+  onChange,
+}: {
+  g: Garment;
+  onChange: (g: Garment) => void;
+}) => (
+  <ArtGallery
+    bg={COLORS[g.color]?.hex}
+    current={g.art}
+    onPick={(a) => onChange({ ...g, pattern: 'print', art: a.id })}
+  />
+);
+
+type PrintSlot = 'top' | 'dress' | 'outer' | 'bottom';
+const PRINT_SLOTS: [PrintSlot, string][] = [
+  ['top', 'Top'],
+  ['dress', 'Dress'],
+  ['outer', 'Outer'],
+  ['bottom', 'Bottom'],
+];
+const blankPx = () => '.'.repeat(PRINT_SIZE * PRINT_SIZE);
+const PX_KEY = 'fitcheck-print';
+
+// Prints tab: draw a 12x12 print and publish it to everyone, then wear any print on your outfit.
+const PrintsPanel = ({
+  look,
+  setLook,
+}: {
+  look: Look;
+  setLook: (l: Look) => void;
+}) => {
+  const [px, setPx] = useState<string>(() => {
+    try {
+      const saved = window.localStorage.getItem(PX_KEY);
+      return saved && saved.length === PRINT_SIZE * PRINT_SIZE ? saved : blankPx();
+    } catch {
+      return blankPx();
+    }
+  });
+  const [ink, setInk] = useState<number | null>(0);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<ArtDef[]>([]);
+  const painting = useRef(false);
+  useEffect(() => {
+    void loadArts().then((d) => d && setMine(d.mine));
+  }, []);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PX_KEY, px);
+    } catch {
+      // private mode: the drawing just isn't kept
+    }
+  }, [px]);
+  const ch = ink === null ? '.' : (PRINT_CHARS[ink] ?? '.');
+  const paint = (i: number) =>
+    setPx((cur) => (cur[i] === ch ? cur : cur.slice(0, i) + ch + cur.slice(i + 1)));
+  const fromPoint = (e: RPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const c = Math.floor(((e.clientX - r.left) / r.width) * PRINT_SIZE);
+    const row = Math.floor(((e.clientY - r.top) / r.height) * PRINT_SIZE);
+    if (c < 0 || row < 0 || c >= PRINT_SIZE || row >= PRINT_SIZE) return;
+    paint(row * PRINT_SIZE + c);
+  };
+  const slots = PRINT_SLOTS.filter(([s]) => {
+    const g = look[s];
+    return !!g && !!itemById(g.id)?.patternable;
+  });
+  const [target, setTarget] = useState<PrintSlot | null>(slots[0]?.[0] ?? null);
+  const slot = slots.some(([s]) => s === target) ? target : (slots[0]?.[0] ?? null);
+  const wear = (a: ArtDef) => {
+    const g = slot ? look[slot] : null;
+    if (!slot || !g) return toast('Put on a top, dress, outer or bottom first.');
+    setLook({ ...look, [slot]: { ...g, pattern: 'print', art: a.id } });
+  };
+  const publish = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/art', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, px }),
+      });
+      const d: ArtCreateResponse | { message: string } = await res.json();
+      if (!res.ok || !('art' in d))
+        throw new Error('message' in d ? d.message : 'Could not publish');
+      void loadArts(true);
+      addArtsNow([d.art]);
+      setMine((m) => [d.art, ...m]);
+      setName('');
+      toast(
+        `Published! Everyone can wear it now. You earn ${ROYALTY} coins each time someone posts a fit in it.`
+      );
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not publish');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const wornOn = slot ? look[slot] : null;
+  return (
+    <div className="prints">
+      <div className="sub-h">
+        Draw a 12×12 print · {MAX_PRINTS_PER_DAY} a day · anyone can wear it
+      </div>
+      <div className="make-row">
+        <div
+          className="pixgrid"
+          onPointerDown={(e) => {
+            painting.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            fromPoint(e);
+          }}
+          onPointerMove={(e) => painting.current && fromPoint(e)}
+          onPointerUp={() => (painting.current = false)}
+        >
+          {[...px].map((c, i) => (
+            <span
+              key={i}
+              style={{
+                background:
+                  c === '.' ? undefined : COLORS[PRINT_CHARS.indexOf(c)]?.hex,
+              }}
+            />
+          ))}
+        </div>
+        <div className="make-side">
+          <div
+            className="tiled"
+            style={{ backgroundImage: `url(${printUrl(px, '#f4efe6', 3)})` }}
+          />
+          <span className="note">on fabric</span>
+        </div>
+      </div>
+      <Swatches
+        colors={COLORS.map((c) => c.hex)}
+        value={ink}
+        allowNone
+        onPick={setInk}
+      />
+      <div className="make-row" style={{ alignItems: 'center', marginTop: 8 }}>
+        <input
+          className="namebox"
+          value={name}
+          maxLength={24}
+          placeholder="Name it (e.g. Tiny pigeons)"
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button className="chip" onClick={() => setPx(blankPx())}>
+          Clear
+        </button>
+        <button
+          className="chip on"
+          disabled={busy || name.trim().length < 2 || !/[^.]/.test(px)}
+          onClick={publish}
+        >
+          {busy ? '…' : 'Publish'}
+        </button>
+      </div>
+      {mine.length > 0 && (
+        <div className="sub-h">
+          Your prints · worn in {mine.reduce((a, m) => a + m.uses, 0)} fits ·
+          +{ROYALTY} coins per new wearer
+        </div>
+      )}
+      <div className="sub-h">Wear a print</div>
+      {slots.length === 0 ? (
+        <div className="note">Put on a top, dress, outer or bottom first.</div>
+      ) : (
+        <div className="chips">
+          {slots.map(([s, label]) => (
+            <button
+              key={s}
+              className={`chip ${slot === s ? 'on' : ''}`}
+              onClick={() => setTarget(s)}
+            >
+              on {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <ArtGallery
+        bg={wornOn ? COLORS[wornOn.color]?.hex : undefined}
+        current={wornOn?.pattern === 'print' ? wornOn.art : undefined}
+        onPick={wear}
+      />
     </div>
   );
 };

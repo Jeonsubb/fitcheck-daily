@@ -1,4 +1,4 @@
-import type { Wardrobe, Look, Theme } from './wardrobe';
+import type { Wardrobe, Look, Theme, ArtDef } from './wardrobe';
 
 export type Entry = {
   username: string;
@@ -51,6 +51,8 @@ export type InitResponse = {
   subreddit: string | null;
   /** joined the subreddit from the game before */
   joined: boolean;
+  /** community prints worn by the runway fits and the player's outfits */
+  arts: ArtDef[];
 };
 
 /** a closed runway's payout to this player, shown once */
@@ -77,7 +79,12 @@ export type RunwayResponse = {
   type: 'runway';
   runway: Entry[];
   entries: number;
+  arts: ArtDef[];
 };
+
+export type ArtsResponse = { type: 'arts'; top: ArtDef[]; fresh: ArtDef[]; mine: ArtDef[] };
+export type ArtCreateRequest = { name: string; px: string };
+export type ArtCreateResponse = { type: 'art'; art: ArtDef };
 
 export type SplashResponse = {
   type: 'splash';
@@ -87,6 +94,11 @@ export type SplashResponse = {
   topImage: string | null;
   winnerImage: string | null;
   winnerName: string | null;
+  /** the cover: leader's name and upvotes, yesterday's winner's upvotes, runway closed */
+  topName: string | null;
+  topScore: number;
+  winnerScore: number;
+  closed: boolean;
 };
 
 export type ErrorResponse = { status: 'error'; message: string };

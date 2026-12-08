@@ -1,3 +1,4 @@
+import { isArtId, type ArtDef } from './economy';
 import STYLE from './style.json';
 import SITUATIONS from './situations.json';
 import CATALOG from './catalog.json';
@@ -7,7 +8,9 @@ import CATALOG from './catalog.json';
 export type Slot =
   'hair' | 'brows' | 'top' | 'bottom' | 'dress' | 'outer' | 'shoes' | 'acc';
 
+/** 'print' = a community pixel print (not in PATTERNS); the garment then carries `art` */
 export type Pattern =
+  | 'print'
   | 'solid'
   | 'stripes'
   | 'dots'
@@ -304,6 +307,8 @@ export type Garment = {
   pattern: Pattern;
   pcolor: number;
   zip?: boolean;
+  /** community print id, when pattern is 'print' */
+  art?: string;
 };
 
 export type Look = {
@@ -498,7 +503,9 @@ const validGarment = (g: unknown, slot: Slot): g is Garment => {
     it.slot === slot &&
     inRange(o['color'], COLORS.length) &&
     inRange(o['pcolor'], COLORS.length) &&
-    PATTERNS.includes(o['pattern'] as Pattern) &&
+    (PATTERNS.includes(o['pattern'] as Pattern) ||
+      (o['pattern'] === 'print' && isArtId(o['art']))) &&
+    (o['art'] === undefined || isArtId(o['art'])) &&
     (o['zip'] === undefined || typeof o['zip'] === 'boolean')
   );
 };
@@ -598,6 +605,18 @@ export const validateWardrobe = (x: unknown): Wardrobe | null => {
 // ---------------- Characters and coins ----------------
 // The pure rules (species list, payouts, what is locked) live in ./economy so they can be unit-tested.
 export * from './economy';
+
+/** client-side registry of community prints the doll can draw (filled from /api/arts) */
+export const ARTS = new Map<string, ArtDef>();
+export const addArts = (list: ArtDef[]) => list.forEach((a) => ARTS.set(a.id, a));
+/** print ids worn anywhere in a look */
+export const artsIn = (l: Look): string[] => [
+  ...new Set(
+    garmentsOf(l)
+      .map((g) => (g.pattern === 'print' ? g.art : undefined))
+      .filter((x): x is string => !!x)
+  ),
+];
 import { SPECIES, type Species, type SpeciesDef } from './economy';
 export const speciesOf = (l: Pick<Look, 'species'>): SpeciesDef =>
   SPECIES.find((x) => x.id === (l.species ?? 'human')) ?? SPECIES[0]!;
