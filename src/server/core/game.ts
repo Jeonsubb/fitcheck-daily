@@ -1,7 +1,27 @@
 import { context, media, redis, reddit } from '@devvit/web/server';
 import { RichTextBuilder } from '@devvit/shared-types/richtext/RichTextBuilder.js';
-import { checkRules, validateLook, validateWardrobe, type Look, type Wardrobe } from '../../shared/wardrobe';
-import type { Entry } from '../../shared/api';
+import {
+  ROYALTY,
+  SPECIES,
+  WELCOME_COINS,
+  artsIn,
+  checkRules,
+  cleanArtName,
+  isArtId,
+  isStarter,
+  itemById,
+  lockedIn,
+  rewardFor,
+  speciesKey,
+  unlockCost,
+  validPx,
+  validateLook,
+  validateWardrobe,
+  type ArtDef,
+  type Look,
+  type Wardrobe,
+} from '../../shared/wardrobe';
+import type { Entry, Reward, Wallet } from '../../shared/api';
 import { dayInfo, todayNumber } from './day';
 
 export const keys = {
@@ -14,6 +34,17 @@ export const keys = {
   wins: 'fc:wins',
   posted: (d: number) => `fc:posted:${d}`,
   draft: (u: string) => `fc:draft:${u}`,
+  /** hash: coins, welcomed, lastReward (JSON) */
+  wallet: (u: string) => `fc:wallet:${u}`,
+  /** hash of unlocked item ids and sp:<species> keys */
+  owned: (u: string) => `fc:owned:${u}`,
+  rewards: (d: number) => `fc:${d}:rewards`,
+  royalty: (d: number) => `fc:${d}:royalty`,
+  art: (id: string) => `fc:art:${id}`,
+  artsTop: 'fc:arts:top',
+  artsNew: 'fc:arts:new',
+  artsBy: (u: string) => `fc:arts:by:${u}`,
+  artCount: (d: number) => `fc:${d}:artcount`,
 };
 const k = keys;
 
@@ -108,6 +139,10 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
   const info = dayInfo(day);
   const failing = checkRules(look, info.theme).filter((r) => !r.ok);
   if (failing.length) return { ok: false, message: `Rule not met: ${failing[0]!.label}` };
+  const wallet = await readWallet(user);
+  const locked = lockedIn(look, wallet.owned);
+  if (locked.items.length || locked.species) return { ok: false, message: 'Unlock the pieces you are trying on first.' };
+  for (const a of artsIn(look)) if (!(await redis.get(k.art(a)))) return { ok: false, message: 'One of your prints was removed. Pick another.' };
   if (typeof image !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(image) || image.length > 3_000_000) {
     return { ok: false, message: 'Image missing or too large.' };
   }
@@ -153,6 +188,7 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
     await redis.hSet(k.entries(day), { [user]: JSON.stringify(stored) });
     await redis.zAdd(k.scores(day), { member: user, score: 1 });
     await bumpStreak(day, user);
+    await payRoyalties(day, user, look);
     return { ok: true, entry: toEntry(user, stored, 1), postedAs };
   } catch (e) {
     console.error('submit failed', e);
@@ -196,9 +232,10 @@ export const resolveDay = async (day: number): Promise<Entry | null> => {
   if (existing) return existing;
   if (!(await redis.hSetNX(k.lock(day), 'lock', '1'))) return null;
   await refreshScores(day, true);
-  const { runway } = await readRunway(day, 1);
+  const { runway } = await readRunway(day, 1000);
   const winner = runway[0] ?? null;
   await redis.set(k.winner(day), JSON.stringify(winner));
+  await payRunwayRewards(day, runway);
   if (winner) {
     await redis.zIncrBy(k.wins, winner.username, 1);
     const sub = context.subredditName;
@@ -236,3 +273,129 @@ export const readDraft = async (user: string | null): Promise<Wardrobe | null> =
 export const saveDraft = async (user: string, w: Wardrobe) => {
   await redis.set(k.draft(user), JSON.stringify(w), { expiration: new Date(Date.now() + 30 * 86400_000) });
 };
+
+// ---------------- wallet, unlocks and runway rewards ----------------
+
+const parseJson = <T>(raw: string | undefined | null): T | null => {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+};
+
+export const readWallet = async (user: string | null): Promise<Wallet> => {
+  if (!user) return { coins: 0, owned: [], lastReward: null };
+  // first visit: a welcome purse so a new player can unlock something right away
+  if (await redis.hSetNX(k.wallet(user), 'welcomed', '1')) await redis.hIncrBy(k.wallet(user), 'coins', WELCOME_COINS);
+  const [w, owned] = await Promise.all([redis.hGetAll(k.wallet(user)), redis.hGetAll(k.owned(user))]);
+  return { coins: num(w['coins']), owned: Object.keys(owned), lastReward: parseJson<Reward>(w['lastReward']) };
+};
+
+export type UnlockResult = { ok: true; wallet: Wallet } | { ok: false; message: string };
+
+export const unlock = async (user: string, kind: unknown, id: unknown): Promise<UnlockResult> => {
+  let key: string;
+  let cost: number;
+  if (kind === 'item' && typeof id === 'string') {
+    const it = itemById(id);
+    if (!it) return { ok: false, message: 'Unknown item.' };
+    if (isStarter(it.id)) return { ok: false, message: 'That one is already yours.' };
+    key = it.id;
+    cost = unlockCost(it);
+  } else if (kind === 'species' && typeof id === 'string') {
+    const sp = SPECIES.find((x) => x.id === id);
+    if (!sp || sp.cost === 0) return { ok: false, message: 'Unknown character.' };
+    key = speciesKey(sp.id);
+    cost = sp.cost;
+  } else return { ok: false, message: 'Bad request.' };
+  await readWallet(user);
+  if (await redis.hGet(k.owned(user), key)) return { ok: true, wallet: await readWallet(user) };
+  // spend first, refund if it went negative (two taps at once can't overspend)
+  const left = await redis.hIncrBy(k.wallet(user), 'coins', -cost);
+  if (left < 0) {
+    await redis.hIncrBy(k.wallet(user), 'coins', cost);
+    return { ok: false, message: `You need ${cost - (left + cost)} more coins.` };
+  }
+  await redis.hSet(k.owned(user), { [key]: String(Date.now()) });
+  return { ok: true, wallet: await readWallet(user) };
+};
+
+const giveCoins = async (user: string, amount: number) => {
+  if (amount > 0) await redis.hIncrBy(k.wallet(user), 'coins', amount);
+};
+
+// Everyone on the closed runway is paid by final rank. Idempotent per (day, user).
+const payRunwayRewards = async (day: number, runway: Entry[]) => {
+  for (let i = 0; i < runway.length; i++) {
+    const e = runway[i]!;
+    if (!(await redis.hSetNX(k.rewards(day), e.username, String(i + 1)))) continue;
+    const coins = rewardFor(i + 1);
+    await giveCoins(e.username, coins);
+    const reward: Reward = { day, rank: i + 1, of: runway.length, coins };
+    await redis.hSet(k.wallet(e.username), { lastReward: JSON.stringify(reward) });
+  }
+};
+
+/** a print's maker earns ROYALTY coins the first time each other player posts a fit wearing it that day */
+const payRoyalties = async (day: number, user: string, look: Look) => {
+  for (const id of artsIn(look)) {
+    const art = parseJson<ArtDef>(await redis.get(k.art(id)));
+    if (!art) continue;
+    await redis.zIncrBy(k.artsTop, id, 1);
+    await redis.set(k.art(id), JSON.stringify({ ...art, uses: art.uses + 1 }));
+    if (art.by === user) continue;
+    if (!(await redis.hSetNX(k.royalty(day), `${id}:${user}`, '1'))) continue;
+    await giveCoins(art.by, ROYALTY);
+  }
+};
+
+export const seenReward = async (user: string) => {
+  await redis.hDel(k.wallet(user), ['lastReward']);
+};
+
+// ---------------- community prints ----------------
+
+export const MAX_PRINTS_PER_DAY = 3;
+
+export const createArt = async (day: number, user: string, rawName: unknown, rawPx: unknown): Promise<{ ok: true; art: ArtDef } | { ok: false; message: string }> => {
+  const name = cleanArtName(rawName);
+  if (!name) return { ok: false, message: 'Give your print a name (2–24 letters).' };
+  if (!validPx(rawPx)) return { ok: false, message: 'Draw something first.' };
+  const n = await redis.hIncrBy(k.artCount(day), user, 1);
+  if (n > MAX_PRINTS_PER_DAY) {
+    await redis.hIncrBy(k.artCount(day), user, -1);
+    return { ok: false, message: `${MAX_PRINTS_PER_DAY} new prints a day. Come back tomorrow!` };
+  }
+  const id = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
+  if (!isArtId(id)) return { ok: false, message: 'Try again.' };
+  const art: ArtDef = { id, name, by: user, px: rawPx, uses: 0, at: Date.now() };
+  await redis.set(k.art(id), JSON.stringify(art));
+  await redis.zAdd(k.artsTop, { member: id, score: 0 });
+  await redis.zAdd(k.artsNew, { member: id, score: art.at });
+  await redis.zAdd(k.artsBy(user), { member: id, score: art.at });
+  return { ok: true, art };
+};
+
+const loadArts = async (ids: string[]): Promise<ArtDef[]> => {
+  const out: ArtDef[] = [];
+  for (const id of ids) {
+    const a = parseJson<ArtDef>(await redis.get(k.art(id)));
+    if (a) out.push(a);
+  }
+  return out;
+};
+
+export const readArts = async (user: string | null) => {
+  const [top, fresh, mine] = await Promise.all([
+    redis.zRange(k.artsTop, 0, 23, { by: 'rank', reverse: true }),
+    redis.zRange(k.artsNew, 0, 23, { by: 'rank', reverse: true }),
+    user ? redis.zRange(k.artsBy(user), 0, 11, { by: 'rank', reverse: true }) : Promise.resolve([]),
+  ]);
+  const [t, n, m] = await Promise.all([loadArts(top.map((x) => x.member)), loadArts(fresh.map((x) => x.member)), loadArts(mine.map((x) => x.member))]);
+  return { top: t, fresh: n, mine: m };
+};
+
+/** prints worn by the fits on a runway, so the client can draw them */
+export const readArtsById = async (ids: string[]) => loadArts([...new Set(ids)].slice(0, 40));

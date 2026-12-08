@@ -9,8 +9,13 @@ import {
   HAIR_COLORS,
   LIP_COLORS,
   SHADOW_COLORS,
-  SKINS,
+  ARTS,
+  PRINT_CHARS,
+  PRINT_SIZE,
+  isAnimal,
   itemById,
+  skinOf,
+  speciesOf,
   type Garment,
   type Look,
   type Pattern,
@@ -236,6 +241,34 @@ const patternTexture = (p: Pattern, bg: string, fg: string, extra: string): THRE
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  patternCache.set(key, t);
+  return t;
+};
+
+// community prints: a 12x12 pixel tile, '.' shows the garment color through
+const printTexture = (artId: string, bg: string): THREE.Texture | null => {
+  const art = ARTS.get(artId);
+  if (!art) return null;
+  const key = `print|${artId}|${bg}`;
+  const hit = patternCache.get(key);
+  if (hit) return hit;
+  const N = PRINT_SIZE, cell = 8;
+  const c = document.createElement('canvas');
+  c.width = c.height = N * cell;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < N * N; i++) {
+    const k = PRINT_CHARS.indexOf(art.px[i] ?? '.');
+    if (k < 0) continue;
+    g.fillStyle = col(k);
+    g.fillRect((i % N) * cell, Math.floor(i / N) * cell, cell, cell);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;
   patternCache.set(key, t);
   return t;
@@ -487,29 +520,148 @@ const FIT: Record<string, number> = { slim: 0.018, regular: 0.035, relaxed: 0.05
 // ---------------- builders ----------------
 type Ctx = { root: THREE.Group; mat: (g: Garment, rep?: [number, number], extra?: string) => THREE.Material };
 
-const addBody = (g: THREE.Group, skin: string) => {
+const addBody = (g: THREE.Group, skin: string, limbs?: string) => {
   const m = toon(skin);
+  const lm = limbs ? toon(limbs) : m;
   const pts = TORSO.map(([y, r]) => V(r, y));
   pts.unshift(V(0.001, 1.46));
   g.add(inked(lathe(pts), m));
   for (const s of [1, -1] as const) {
-    g.add(inked(limb(SHOULDER(s), WRIST(s), 0.075, 0.048), m));
+    g.add(inked(limb(SHOULDER(s), WRIST(s), 0.075, 0.048), lm));
     const hand = new THREE.SphereGeometry(0.065, 16, 12);
     hand.scale(0.8, 1.2, 0.6);
     hand.translate(WRIST(s).x + 0.01 * s, WRIST(s).y - 0.07, WRIST(s).z);
-    g.add(inked(hand, m));
-    g.add(inked(limb(HIP(s), ANKLE(s), 0.13, 0.058, (t) => 0.135 - 0.06 * t + 0.012 * Math.sin(t * Math.PI)), m));
+    g.add(inked(hand, lm));
+    g.add(inked(limb(HIP(s), ANKLE(s), 0.13, 0.058, (t) => 0.135 - 0.06 * t + 0.012 * Math.sin(t * Math.PI)), lm));
     const foot = new THREE.SphereGeometry(0.09, 16, 12);
     foot.scale(0.75, 0.45, 1.6);
     foot.translate(ANKLE(s).x, 0.05, 0.07);
-    g.add(inked(foot, m));
+    g.add(inked(foot, lm));
   }
   // neck
   g.add(inked(limb(new THREE.Vector3(0, 2.84, -0.01), new THREE.Vector3(0, 2.62, 0), 0.075, 0.085), m));
 };
 
+// ---- animals: ears on the head, a tail on the body ----
+const addAnimalEars = (g: THREE.Group, l: Look) => {
+  const sp = speciesOf(l);
+  const fur = skinOf(l);
+  const m = toon(fur);
+  const inner = toon(sp.id === 'panda' ? '#2a2626' : sp.id === 'bunny' || sp.id === 'cat' ? '#f3b6c2' : sp.muzzle);
+  const H = Y.head;
+  for (const s of [1, -1] as const) {
+    switch (sp.id) {
+      case 'cat':
+      case 'fox': {
+        const h = sp.id === 'fox' ? 0.24 : 0.18;
+        const e = new THREE.ConeGeometry(0.1, h, 4, 1);
+        e.scale(1, 1, 0.45);
+        e.rotateZ(-0.38 * s);
+        e.translate(0.2 * s, H + 0.27 + h * 0.3, -0.02);
+        g.add(inked(e, sp.id === 'fox' ? toon(fur) : m, 0.006));
+        const i = new THREE.ConeGeometry(0.055, h * 0.62, 4, 1);
+        i.scale(1, 1, 0.3);
+        i.rotateZ(-0.38 * s);
+        i.translate(0.195 * s, H + 0.26 + h * 0.28, 0.025);
+        g.add(new THREE.Mesh(i, inner));
+        break;
+      }
+      case 'dog': {
+        const e = new THREE.SphereGeometry(0.1, 16, 12);
+        e.scale(0.62, 1.5, 0.45);
+        e.rotateZ(0.32 * s);
+        e.translate(0.33 * s, H + 0.02, -0.01);
+        g.add(inked(e, toon(new THREE.Color(fur).multiplyScalar(0.72).getStyle()), 0.006));
+        break;
+      }
+      case 'bunny': {
+        const e = new THREE.SphereGeometry(0.075, 16, 12);
+        e.scale(0.85, 3.1, 0.5);
+        e.rotateZ(-0.12 * s);
+        e.translate(0.12 * s, H + 0.52, -0.03);
+        g.add(inked(e, m, 0.006));
+        const i = new THREE.SphereGeometry(0.04, 12, 10);
+        i.scale(0.8, 3.6, 0.3);
+        i.rotateZ(-0.12 * s);
+        i.translate(0.12 * s - 0.005 * s, H + 0.5, 0.005);
+        g.add(new THREE.Mesh(i, inner));
+        break;
+      }
+      case 'bear':
+      case 'panda': {
+        const e = new THREE.SphereGeometry(0.095, 16, 12);
+        e.scale(1, 1, 0.6);
+        e.translate(0.24 * s, H + 0.25, -0.02);
+        g.add(inked(e, sp.id === 'panda' ? toon('#2a2626') : m, 0.006));
+        if (sp.id === 'bear') {
+          const i = new THREE.CircleGeometry(0.05, 16);
+          i.translate(0.24 * s, H + 0.25, 0.04);
+          g.add(new THREE.Mesh(i, inner));
+        }
+        break;
+      }
+      case 'frog': {
+        const e = new THREE.SphereGeometry(0.1, 18, 14);
+        e.translate(0.16 * s, H + 0.26, 0.13);
+        g.add(inked(e, m, 0.006));
+        break;
+      }
+      case 'gorilla': {
+        // heavy brow ridge instead of ears
+        if (s === 1) {
+          const b = new THREE.SphereGeometry(0.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+          b.scale(1.35, 0.32, 0.7);
+          b.translate(0, H + 0.075, 0.12);
+          g.add(inked(b, toon(new THREE.Color(fur).multiplyScalar(0.8).getStyle()), 0.006));
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+};
+
+const addTail = (g: THREE.Group, l: Look) => {
+  const sp = speciesOf(l);
+  const fur = skinOf(l);
+  const base = new THREE.Vector3(0, Y.hip - 0.1, -0.24);
+  switch (sp.id) {
+    case 'cat':
+      g.add(inked(limb(base, new THREE.Vector3(0.18, Y.hip + 0.32, -0.46), 0.05, 0.04), toon(fur)));
+      break;
+    case 'dog':
+      g.add(inked(limb(base, new THREE.Vector3(0.06, Y.hip + 0.22, -0.4), 0.05, 0.03), toon(fur)));
+      break;
+    case 'fox': {
+      const t = new THREE.SphereGeometry(0.15, 18, 14);
+      t.scale(0.75, 1.7, 0.75);
+      t.rotateX(0.75);
+      t.translate(0.05, Y.hip + 0.08, -0.42);
+      g.add(inked(t, toon(fur)));
+      const tip = new THREE.SphereGeometry(0.08, 14, 10);
+      tip.translate(0.05, Y.hip + 0.3, -0.6);
+      g.add(inked(tip, toon('#fbf5ec')));
+      break;
+    }
+    case 'bunny':
+    case 'bear':
+    case 'panda': {
+      const r = sp.id === 'bunny' ? 0.1 : 0.075;
+      const t = new THREE.SphereGeometry(r, 14, 10);
+      t.translate(0, Y.hip - 0.08, -0.27);
+      g.add(inked(t, toon(sp.id === 'bunny' ? '#ffffff' : sp.id === 'panda' ? '#2a2626' : fur)));
+      break;
+    }
+    default:
+      break;
+  }
+};
+
 const addHead = (g: THREE.Group, l: Look) => {
-  const skin = SKINS[l.skin] ?? SKINS[0]!;
+  const skin = skinOf(l);
+  const animal = isAnimal(l);
+  const sp = speciesOf(l);
   const head = new THREE.SphereGeometry(0.33, 40, 30);
   head.scale(1.04, 1.0, 0.95);
   head.translate(0, Y.head, 0.02);
@@ -517,7 +669,8 @@ const addHead = (g: THREE.Group, l: Look) => {
   const headMat = toon(skin) as THREE.MeshToonMaterial;
   headMat.gradientMap = faceGradient();
   g.add(inked(head, headMat, 0.008));
-  for (const s of [1, -1]) {
+  if (animal) addAnimalEars(g, l);
+  for (const s of animal && sp.id !== 'gorilla' ? [] : [1, -1]) {
     const ear = new THREE.SphereGeometry(0.05, 12, 10);
     ear.scale(0.5, 0.9, 0.8);
     ear.translate(0.34 * s, Y.head - 0.03, 0);
@@ -569,6 +722,15 @@ const addHead = (g: THREE.Group, l: Look) => {
   const ink = basic(INK);
   const white = basic(0xffffff);
   const hair = HAIR_COLORS[l.hairColor] ?? HAIR_COLORS[0]!;
+  // animal face markings go down first so eyes, nose and mouth draw on top of them.
+  // (a disc with radial rings: a plain fan circle this wide sags under the curved skin)
+  if (animal) {
+    const disc = (r: number) => new THREE.RingGeometry(0.0001, r, 36, 8);
+    if (sp.id === 'panda')
+      for (const s of [1, -1]) onFace(disc(0.095).scale(0.9, 1.15, 1), basic('#2a2626'), 0.13 * s, Y.head - 0.03, -0.5 * s);
+    if (sp.id === 'gorilla') onFace(disc(0.2).scale(1.25, 1.05, 1), basic(sp.muzzle), 0, Y.head - 0.04);
+    if (sp.id !== 'frog' && sp.id !== 'gorilla') onFace(disc(0.12).scale(1.3, 0.85, 1), basic(sp.muzzle), 0, Y.head - 0.12, 0, 0.0004);
+  }
   const face = l.face ?? 'neutral';
   const ey = Y.head - 0.01;
   for (const s of [1, -1] as const) {
@@ -658,7 +820,20 @@ const addHead = (g: THREE.Group, l: Look) => {
     const hatch = basic(new THREE.Color(BLUSH_COLORS[l.blush]!).multiplyScalar(0.62), Math.min(1, 0.85 * STYLE.blushStrength + 0.2));
     for (const s of [1, -1]) for (let i = 0; i < 3; i++) onFace(new THREE.PlaneGeometry(0.008, 0.042), hatch, 0.2 * s + (i - 1) * 0.026, Y.head - 0.1, -0.45, 0.0012);
   }
-  onFace(new THREE.CircleGeometry(0.011, 10).scale(1.3, 0.8, 1), basic(new THREE.Color(skin).multiplyScalar(0.72)), 0, Y.head - 0.085, 0, 0.0008);
+  if (!animal) onFace(new THREE.CircleGeometry(0.011, 10).scale(1.3, 0.8, 1), basic(new THREE.Color(skin).multiplyScalar(0.72)), 0, Y.head - 0.085, 0, 0.0008);
+  else if (sp.id === 'frog') {
+    for (const s of [1, -1]) onFace(new THREE.CircleGeometry(0.009, 8), ink, 0.03 * s, Y.head - 0.08, 0, 0.0008);
+  } else {
+    // animal nose: a soft upside-down triangle, plus whiskers on cats and foxes
+    const nose = new THREE.Shape();
+    nose.moveTo(-0.034, 0.012);
+    nose.quadraticCurveTo(0, 0.024, 0.034, 0.012);
+    nose.quadraticCurveTo(0.012, -0.022, 0, -0.026);
+    nose.quadraticCurveTo(-0.012, -0.022, -0.034, 0.012);
+    onFace(new THREE.ShapeGeometry(nose, 6), basic(sp.id === 'bunny' ? '#e98aa0' : '#2a2222'), 0, Y.head - 0.075, 0, 0.0012);
+    if (sp.id === 'cat' || sp.id === 'fox')
+      for (const s of [1, -1]) for (const k of [-1, 1]) onFace(new THREE.PlaneGeometry(0.11, 0.006), ink, 0.2 * s, Y.head - 0.105 + k * 0.02, k * 0.12 * s, 0.0012);
+  }
   // mouth
   const lipC = LIP_COLORS[l.lips] ?? LIP_COLORS[0]!;
   const my = Y.head - 0.15;
@@ -693,6 +868,7 @@ const capGeo = (r: number, phiLen: number, thetaLen: number, thetaStart = 0) => 
   return geo;
 };
 const addHair = (g: THREE.Group, l: Look) => {
+  if (isAnimal(l)) return; // animals wear their fur; hats still go on
   const c = HAIR_COLORS[l.hairColor] ?? HAIR_COLORS[0]!;
   const m = toon(c);
   m.side = THREE.DoubleSide;
@@ -1715,7 +1891,10 @@ export const createDoll = (host: HTMLElement): Doll => {
     const mat: Ctx['mat'] = (g, rep = [6, 6], extra = '') => {
       const it = itemById(g.id);
       const sheen = it?.p['sheen'];
-      const tex = patternTexture(g.pattern, col(g.color), col(g.pcolor), extra === 'dark' ? '' : extra);
+      const tex =
+        g.pattern === 'print' && g.art
+          ? printTexture(g.art, col(g.color))
+          : patternTexture(g.pattern, col(g.color), col(g.pcolor), extra === 'dark' ? '' : extra);
       const folds = !!it && it.slot !== 'acc' && it.slot !== 'shoes' && extra !== 'knit';
       // line patterns at chibi scale: fewer, bolder repeats so stripes/checks stay readable in
       // small feed thumbnails instead of beating into moire
@@ -1724,7 +1903,10 @@ export const createDoll = (host: HTMLElement): Doll => {
     };
     const ctx: Ctx = { root: bodyG, mat };
     const hctx: Ctx = { root: headG, mat };
-    addBody(bodyG, SKINS[l.skin] ?? SKINS[0]!);
+    const spc = speciesOf(l);
+    // pandas and gorillas get darker arms and legs; everyone else is one color
+    addBody(bodyG, skinOf(l), spc.id === 'panda' ? '#2a2626' : undefined);
+    if (isAnimal(l)) addTail(bodyG, l);
     addHead(headG, l);
     const item = (g: Garment | null) => (g ? itemById(g.id) : undefined);
     const sh = item(l.shoes);
