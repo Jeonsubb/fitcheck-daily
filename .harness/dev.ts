@@ -19,7 +19,7 @@ import { menu, forms } from '../src/server/routes/menu';
 app.route('/internal/menu', menu);
 app.route('/internal/form', forms);
 app.post('/ctl', async (c) => {
-  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean; posted?: { day: number; id: string } }>();
+  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean; posted?: { day: number; id: string }; clear?: boolean; entries?: { name: string; url: string; look: object; score: number; note?: string; secs?: number }[] }>();
   if (q.shift !== undefined) shift = q.shift;
   if (q.day !== undefined) context.postData = { day: q.day };
   if (q.user) setUser(q.user);
@@ -34,6 +34,17 @@ app.post('/ctl', async (c) => {
     }
   }
   if (q.posted) await redis.set(keys.posted(q.posted.day), q.posted.id);
+  if (q.clear) {
+    await redis.del(keys.entries(day));
+    await redis.del(keys.scores(day));
+  }
+  if (q.entries) {
+    for (const e of q.entries) {
+      await redis.hSet(keys.entries(day), { [e.name]: JSON.stringify({ mediaUrl: e.url, commentId: 't1_v_' + e.name, permalink: '/r/x/comments/x/' + e.name, look: e.look, note: e.note, secs: e.secs }) });
+      await redis.zAdd(keys.scores(day), { member: e.name, score: e.score });
+      setScore('t1_v_' + e.name, e.score);
+    }
+  }
   if (q.votes) {
     // simulate upvotes on real (non-bot) comments
     const all = await redis.hGetAll(keys.entries(day));

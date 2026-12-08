@@ -1,9 +1,9 @@
 const store = new Map<string, any>();
-export const context: any = { postId: 't3_test', subredditName: 'OutguessGame', postData: { day: 1 } };
+export const context: any = { postId: 't3_test', subredditName: 'TPOdaily', postData: { day: 1 } };
 let currentUser: string | null = 'tester';
 export const setUser = (u: string | null) => { currentUser = u; };
 const comments = new Map<string, { score: number; author: string }>();
-export const setScore = (id: string, score: number) => { const c = comments.get(id); if (c) c.score = score; };
+export const setScore = (id: string, score: number) => { const c = comments.get(id); if (c) c.score = score; else comments.set(id, { score, author: '' }); };
 export const allComments = () => [...comments.keys()];
 let cid = 0;
 export const media = { upload: async (o: any) => ({ mediaId: 'm' + (++cid), mediaUrl: o.url }) };

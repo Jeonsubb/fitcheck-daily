@@ -2,7 +2,7 @@
 
 <p align="center">
   <b><a href="https://www.reddit.com/r/TPOdaily/">Play on r/TPOdaily</a></b>
-  &nbsp;·&nbsp; <a href="https://youtu.be/0NogvTWTgRA">Watch the 57-second demo</a>
+  &nbsp;·&nbsp; <a href="https://youtu.be/nFO8VaMJisk">Watch the 57-second demo</a>
   &nbsp;·&nbsp; <a href="https://devpost.com/software/t-p-o">Devpost</a>
   &nbsp;·&nbsp; <a href="https://developers.reddit.com/apps/fitcheck-daily">Devvit app</a>
 </p>
@@ -48,6 +48,8 @@ Every day brings one situation that calls for a special look. You get 180 second
 3. **Post it.** The fit is rendered to a picture and posted as a comment on today's post, with an optional one-line caption and a credit line (`T.P.O #2 · “…” · styled by u/you in 1:42`).
 4. **Walk the runway.** Every fit of the day is on the runway in 3D. Voting is just upvoting the comment.
 5. **Crown at 00:00 UTC.** The most upvoted fit wins. The app announces the winner in the thread, the winner is the cover model of the next day's post until someone takes the lead, and user flair shows crowns and streak (`👑 3 · 🔥 5-day streak`).
+6. **Old posts never dead-end.** A closed post shows its winner, links straight to today's post, and lets you try its situation as an unranked practice round.
+7. **One card after you post**: your streak, the countdown to the crown, and links to your comment and to joining the subreddit.
 
 ## Coins, animals and prints
 
@@ -63,6 +65,7 @@ Every day brings one situation that calls for a special look. You get 180 second
 - **Your name stays on your fit.** The credit line names the player even when the app account has to post the picture.
 - **Deletes are respected.** Delete your fit comment and it leaves the runway (`onCommentDelete` trigger), so you can post again.
 - **Fair.** One fit per account per day, and the server validates every look and every purchase.
+- **Moderation.** Moderators can take down a community print from the subreddit menu (`T.P.O: remove a community print`); removed prints can't be worn or revived.
 
 ## Built with
 
@@ -102,6 +105,8 @@ npm run studio:dev     # Studio at http://localhost:5310
 ```
 
 Pushing to `main` runs CI and deploys to the test subreddit (`.github/workflows/deploy.yaml`, needs the `DEVVIT_TOKEN` secret).
+
+Bigger changes are designed first and reviewed by fresh-eyes reviewers before code; the design docs and reviews are in [docs/designs/](docs/designs/).
 
 A local mock of the Devvit server runs the whole game without Reddit; see [docs/HANDOFF.md](docs/HANDOFF.md) for the harness, the Studio workflow and the design notes behind each version.
 
