@@ -50,6 +50,7 @@ Every day brings one situation that calls for a special look. You get 180 second
 5. **Crown at 00:00 UTC.** The most upvoted fit wins. The app announces the winner in the thread, the winner is the cover model of the next day's post until someone takes the lead, and user flair shows crowns and streak (`👑 3 · 🔥 5-day streak`).
 6. **Old posts never dead-end.** A closed post shows its winner, links straight to today's post, and lets you try its situation as an unranked practice round.
 7. **One card after you post**: your streak, the countdown to the crown, and links to your comment and to joining the subreddit.
+8. **Back issues.** The start screen and the runway keep the last ten days, with their winners, one tap away.
 
 ## Coins, animals and prints
 
@@ -66,6 +67,7 @@ Every day brings one situation that calls for a special look. You get 180 second
 - **Deletes are respected.** Delete your fit comment and it leaves the runway (`onCommentDelete` trigger), so you can post again.
 - **Fair.** One fit per account per day, and the server validates every look and every purchase.
 - **Moderation.** Moderators can take down a community print from the subreddit menu (`T.P.O: remove a community print`); removed prints can't be worn or revived.
+- **The daily post can't silently stop.** The 00:05 UTC job posts each day; if it ever misses, the first person who opens an older post makes today's post (locked, so never twice), and moderators can check the schedule from the subreddit menu.
 
 ## Built with
 
