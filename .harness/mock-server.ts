@@ -10,8 +10,10 @@ export const media = { upload: async (o: any) => ({ mediaId: 'm' + (++cid), medi
 export const reddit = {
   getCommentById: async (id: string) => ({ id, score: comments.get(id)?.score ?? 1, removed: false, spam: false }),
   getCurrentUsername: async () => currentUser,
-  submitComment: async (o: any) => { const id = 't1_c' + (++cid); comments.set(id, { score: 1, author: currentUser ?? '' }); console.log('COMMENT', o.runAs ?? 'APP', (o.text ?? JSON.stringify(o.richtext?.build ? o.richtext.build() : (o.richtext ?? ''))).slice(0, 200)); return { id, permalink: `/r/FitCheck/comments/abc/x/${id.slice(3)}/` }; },
+  submitComment: async (o: any) => { const id = 't1_c' + (++cid); comments.set(id, { score: 1, author: currentUser ?? '' }); console.log('COMMENT', o.runAs ?? 'APP', (o.text ?? JSON.stringify(o.richtext?.build ? o.richtext.build() : (o.richtext ?? ''))).slice(0, 200)); return { id, authorName: o.runAs === 'USER' ? (currentUser ?? undefined) : 'fitcheck-daily', distinguish: async (sticky?: boolean) => { console.log('PIN', id, sticky); }, permalink: `/r/FitCheck/comments/abc/x/${id.slice(3)}/` }; },
   setUserFlair: async (o: any) => { console.log('FLAIR', JSON.stringify(o)); },
+  getSnoovatarUrl: async (_u: string) => undefined,
+  subscribeToCurrentSubreddit: async () => { console.log('SUBSCRIBE', currentUser); },
   submitCustomPost: async (o: any) => { console.log('POST', JSON.stringify(o)); return { id: 't3_new' }; },
 };
 const h = (k: string) => { if (!store.has(k)) store.set(k, new Map()); return store.get(k); };

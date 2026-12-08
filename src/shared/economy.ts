@@ -32,6 +32,18 @@ export const SPECIES: SpeciesDef[] = [
   { id: 'panda', name: 'Panda', cost: 300, furs: ['#f6f3ee'], muzzle: '#ffffff' },
   { id: 'gorilla', name: 'Gorilla', cost: 400, furs: ['#3a3634', '#5b5450', '#8a7f78'], muzzle: '#a8968a' },
 ];
+// ---------------- Fit comment ----------------
+/** optional line a player adds to their fit comment: one line, no control characters */
+export const NOTE_MAX = 140;
+export const cleanNote = (x: unknown): string => {
+  if (typeof x !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return x.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+};
+/** the credit line under every fit, so the player is named even when the app account posts it */
+export const fitCredit = (day: number, title: string, user: string, secs: number) =>
+  `Fit Check #${day} · “${title}” · styled by u/${user} in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+
 // ---------------- Coins ----------------
 export const WELCOME_COINS = 100;
 /** coins paid to every fit on a closed runway, by final rank */

@@ -339,8 +339,10 @@ button {
 }
 .preview {
   display: block;
-  width: 100%;
-  max-width: 300px;
+  width: auto;
+  max-width: min(100%, 300px);
+  /* leaves room for the comment line and the buttons without scrolling */
+  max-height: max(220px, 100vh - 360px);
   margin: 0 auto;
   border: 2px solid var(--ink);
   box-shadow: 6px 6px 0 var(--pink);
@@ -889,4 +891,71 @@ button {
 }
 .tile.char .ic {
   background-image: url(/species.webp);
+}
+
+/* optional line on the confirm screen, shown under the fit on the runway */
+.say {
+  display: block;
+  max-width: 300px;
+  margin: 14px auto 0;
+}
+.say span {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  margin-bottom: 5px;
+}
+.say input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 40px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  padding: 0 10px;
+  font-size: 15px;
+}
+.fit .said {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  font-style: italic;
+  padding: 0 7px 7px;
+  overflow-wrap: anywhere;
+}
+.viewer-said {
+  text-align: center;
+  font-style: italic;
+  font-size: 15px;
+  padding: 8px 16px 0;
+  overflow-wrap: anywhere;
+}
+.me-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.me-row .note {
+  margin-top: 0;
+}
+.me-row .ava {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+  background: #fff;
+  border: 1.5px solid var(--ink);
+}
+.join {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 4px 8px;
+  border: 1.5px solid var(--ink);
+  background: var(--yellow);
 }

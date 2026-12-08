@@ -10,6 +10,8 @@ export type Entry = {
   secs?: number;
   /** the outfit itself, so the runway can show it in 3D and spin it */
   look?: Look;
+  /** the line the player added to their comment, if any */
+  note?: string;
 };
 
 /** Length of one styling round. The clock starts when the player taps Start and keeps running if they leave. */
@@ -44,6 +46,11 @@ export type InitResponse = {
   startedAt: number | null;
   /** coins and the animal characters this player owns */
   wallet: Wallet;
+  /** the player's Reddit avatar, if they have one */
+  avatar: string | null;
+  subreddit: string | null;
+  /** joined the subreddit from the game before */
+  joined: boolean;
 };
 
 /** a closed runway's payout to this player, shown once */
@@ -59,7 +66,7 @@ export type StartResponse = {
   serverNow: number;
 };
 
-export type SubmitRequest = { look: Look; image: string };
+export type SubmitRequest = { look: Look; image: string; note?: string };
 export type SubmitResponse = {
   type: 'submit';
   entry: Entry;

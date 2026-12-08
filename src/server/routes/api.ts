@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { reddit } from '@devvit/web/server';
+import { context, reddit } from '@devvit/web/server';
 import {
   dayForCurrentPost,
   isClosed,
@@ -17,6 +17,8 @@ import {
   readWallet,
   buySpecies,
   seenReward,
+  readProfile,
+  joinSubreddit,
 } from '../core/game';
 import { dayInfo, todayNumber } from '../core/day';
 import { validateWardrobe } from '../../shared/wardrobe';
@@ -66,7 +68,7 @@ api.get('/init', async (c) => {
       const w = (await resolveDay(day - 1)) ?? (await readWinner(day - 1));
       yesterday = { info: dayInfo(day - 1), winner: w };
     }
-    const [{ runway, entries }, mine, me, draft, startedAt, wallet] =
+    const [{ runway, entries }, mine, me, draft, startedAt, wallet, profile] =
       await Promise.all([
         readRunway(day),
         readMine(day, user),
@@ -74,6 +76,7 @@ api.get('/init', async (c) => {
         readDraft(user),
         readStart(day, user),
         readWallet(user),
+        readProfile(user),
       ]);
     return c.json<InitResponse>({
       type: 'init',
@@ -90,6 +93,9 @@ api.get('/init', async (c) => {
       draft,
       startedAt,
       wallet,
+      avatar: profile.avatar,
+      subreddit: context.subredditName ?? null,
+      joined: profile.joined,
     });
   } catch (e) {
     console.error('init', e);
@@ -143,7 +149,7 @@ api.post('/submit', async (c) => {
   } catch {
     return c.json<ErrorResponse>(fail('Bad request'), 400);
   }
-  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image);
+  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image, body.note);
   if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
   return c.json<SubmitResponse>({ type: 'submit', entry: r.entry, postedAs: r.postedAs });
 });
@@ -166,4 +172,18 @@ api.post('/reward-seen', async (c) => {
   const user = await reddit.getCurrentUsername();
   if (user) await seenReward(user);
   return c.json({ type: 'ok' });
+});
+
+// Subscribe the player to this subreddit. Only from their own tap; Reddit turns this on once an
+// app version is approved, so the client handles a failure by pointing at the subreddit's own Join.
+api.post('/join', async (c) => {
+  const user = await reddit.getCurrentUsername();
+  if (!user) return c.json<ErrorResponse>(fail('Log in to join'), 401);
+  try {
+    await joinSubreddit(user);
+    return c.json({ type: 'ok' });
+  } catch (e) {
+    console.error('join', e);
+    return c.json<ErrorResponse>(fail('Could not join'), 500);
+  }
 });

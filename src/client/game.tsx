@@ -54,6 +54,7 @@ import {
   type Look,
   type Pattern,
   type SpeciesDef,
+  NOTE_MAX,
 } from '../shared/wardrobe';
 import {
   ROUND_SECONDS,
@@ -163,6 +164,7 @@ export const App = () => {
   const synced = useRef(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [note, setNote] = useState('');
   const [timeUp, setTimeUp] = useState(false);
   // the fit just posted: the runway opens on it in 3D so the player can spin and show it off
   const [justPosted, setJustPosted] = useState<Entry | null>(null);
@@ -282,7 +284,7 @@ export const App = () => {
       const res = await fetch('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ look, image: preview }),
+        body: JSON.stringify({ look, image: preview, note }),
       });
       const d: SubmitResponse | { message: string } = await res.json();
       if (!res.ok || !('entry' in d))
@@ -345,9 +347,19 @@ export const App = () => {
             <div className="timeup">⏱ Time’s up! This is your fit.</div>
           )}
           <img className="preview" src={preview} alt="Your fit" />
+          <label className="say">
+            <span>Say something (optional)</span>
+            <input
+              value={note}
+              maxLength={NOTE_MAX}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Add a line to your comment"
+              enterKeyHint="done"
+            />
+          </label>
           <p className="note">
-            This image will be posted as a comment from your account. Upvotes
-            decide the winner.
+            Tapping Post puts this picture in the comments of today’s post,
+            from your account. Upvotes there decide the winner.
           </p>
         </div>
         <div className="foot">
@@ -1484,6 +1496,19 @@ const Runway = ({
   myLook: Look;
 }) => {
   const [busy, setBusy] = useState(false);
+  const [joined, setJoined] = useState(data.joined);
+  // Join is its own tap (Devvit user-action rules). Reddit enables it once an app version is
+  // approved; until then point at the subreddit's own Join button instead of failing loudly.
+  const join = async () => {
+    setJoined(true);
+    try {
+      const res = await fetch('/api/join', { method: 'POST' });
+      if (!res.ok) throw new Error();
+      toast(`Joined r/${data.subreddit}. Tomorrow’s situation will find you.`);
+    } catch {
+      toast(`Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`);
+    }
+  };
   const refresh = async () => {
     setBusy(true);
     try {
@@ -1572,6 +1597,7 @@ const Runway = ({
                   {e.score}
                 </span>
               </span>
+              {e.note && <span className="said">“{e.note}”</span>}
             </button>
           ))}
         </div>
@@ -1599,10 +1625,18 @@ const Runway = ({
             </button>
           )}
         </div>
-        <div className="note">
-          {data.me.streak > 1 ? `🔥 ${data.me.streak}-day streak · ` : ''}
-          {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}new theme
-          daily at 00:05 UTC
+        <div className="me-row">
+          {data.avatar && <img className="ava" src={data.avatar} alt="" />}
+          <span className="note">
+            {data.me.streak > 1 ? `🔥 ${data.me.streak}-day streak · ` : ''}
+            {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}new theme
+            daily at 00:05 UTC
+          </span>
+          {!joined && data.subreddit && (
+            <button className="join" onClick={join}>
+              Join r/{data.subreddit}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -1679,6 +1713,7 @@ const FitViewer = ({
           <img src={entry.mediaUrl} alt={`u/${entry.username}'s fit`} />
         </div>
       )}
+      {entry.note && <div className="viewer-said">“{entry.note}”</div>}
       <div className="foot">
         <div className="row">
           <button className="ghost" onClick={onClose}>
