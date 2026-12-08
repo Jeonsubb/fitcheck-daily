@@ -17,9 +17,7 @@ await pg.waitForFunction(() => window.build);
 const r = await pg.evaluate(() => window.build());
 fs.writeFileSync('public/icons.webp', Buffer.from(r.url.split(',')[1], 'base64'));
 fs.writeFileSync('src/shared/icons.json', JSON.stringify({ cols: r.cols, cell: r.cell, w: r.w, h: r.h, at: r.map }) + '\n');
-console.log('icons', Object.keys(r.map).length, fs.statSync('public/icons.webp').size, 'bytes');
-// character thumbnails for the Who panel
 const sp = await pg.evaluate(() => window.buildSpecies());
 fs.writeFileSync('public/species.webp', Buffer.from(sp.url.split(',')[1], 'base64'));
-console.log('species', sp.n);
+console.log('icons', Object.keys(r.map).length, fs.statSync('public/icons.webp').size, 'bytes');
 await br.close();

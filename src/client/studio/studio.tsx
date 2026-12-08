@@ -10,7 +10,10 @@ import {
   FACES,
   HAIRS,
   HAIR_COLORS,
+  PATTERNS as ALL_PATTERNS,
   defaultLook,
+  itemById,
+  signature,
   parseParams,
   setCatalog,
   setSituations,
@@ -53,7 +56,7 @@ const save = (s: Saved) => {
 const CATS = ['Tops', 'Bottoms', 'Dresses & Sets', 'Outerwear', 'Shoes', 'Accessories'];
 const PREFIX: Record<string, string> = { Tops: 'to', Bottoms: 'bo', 'Dresses & Sets': 'dr', Outerwear: 'ou', Shoes: 'sh', Accessories: 'ac' };
 const SLOT: Record<string, keyof Look> = { Tops: 'top', Bottoms: 'bottom', 'Dresses & Sets': 'dress', Outerwear: 'outer', Shoes: 'shoes', Accessories: 'acc' };
-const PATTERNS: Pattern[] = ['solid', 'stripes', 'dots', 'check', 'flowers', 'zigzag'];
+const PATTERNS: Pattern[] = ALL_PATTERNS;
 
 const paramsToStr = (p: Record<string, string>) =>
   Object.entries(p)
@@ -304,6 +307,7 @@ const NUM: [keyof Style, string, number, number][] = [
   ['wobble', 'Hand-drawn wobble', 0, 2],
   ['paper', 'Paper grain', 0, 1.5],
   ['folds', 'Fold lines', 0, 1],
+  ['hatch', 'Shadow hatching', 0, 1],
   ['rim', 'Rim light', 0, 1],
   ['eyeSize', 'Eye size', 0.6, 1.8],
   ['blushStrength', 'Blush strength', 0, 1.6],
@@ -364,8 +368,8 @@ const SitPanel = ({ list, set, sel, setSel }: { list: Situation[]; set: (l: Situ
         <div key={i} className={i === sel ? 'sit on' : 'sit'} onClick={() => setSel(i)}>
           <span className="day">#{i + 1}</span>
           <div>
-            <input value={s.title} placeholder="Situation (e.g. First day at your new job.)" onChange={(e) => upd(i, { title: e.target.value })} />
-            <textarea value={s.twist} rows={2} placeholder="Absurd twist (e.g. Your boss is a pigeon.)" onChange={(e) => upd(i, { twist: e.target.value })} />
+            <input value={s.title} placeholder="Situation (e.g. 2 AM. Your ex just texted “u up?”)" onChange={(e) => upd(i, { title: e.target.value })} />
+            <textarea value={s.twist} rows={2} placeholder="Twist (e.g. You’re going. Look like your life got better without them.)" onChange={(e) => upd(i, { twist: e.target.value })} />
           </div>
           <div className="ctl">
             <button onClick={() => move(i, -1)}>↑</button>
@@ -429,12 +433,13 @@ const App = () => {
   const wear = (id: string) => {
     const slot = slotOf(id);
     if (!slot) return;
+    const it = itemById(id);
     const l: Look = { ...look, acc: [...look.acc] };
     if (slot === 'acc') {
-      if (!l.acc.some((a) => a.id === id)) l.acc = [...l.acc, { id, color: 16, pattern: 'solid' as Pattern, pcolor: 17 }].slice(-8);
+      if (!l.acc.some((a) => a.id === id)) l.acc = [...l.acc, { id, color: 16, pattern: 'solid' as Pattern, pcolor: 17, ...signature(it) }].slice(-8);
     } else {
       const prev = l[slot] as Garment | null;
-      const g: Garment = { id, color: prev?.color ?? 3, pattern: prev?.pattern ?? 'solid', pcolor: prev?.pcolor ?? 17 };
+      const g: Garment = { id, color: prev?.color ?? 3, pattern: prev?.pattern ?? 'solid', pcolor: prev?.pcolor ?? 17, ...signature(it) };
       if (slot === 'dress') Object.assign(l, { dress: g, top: null, bottom: null });
       else if (slot === 'top' || slot === 'bottom') Object.assign(l, { [slot]: g, dress: null });
       else Object.assign(l, { [slot]: g });

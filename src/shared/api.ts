@@ -1,4 +1,4 @@
-import type { ArtDef, Wardrobe, Look, Theme } from './wardrobe';
+import type { Wardrobe, Look, Theme } from './wardrobe';
 
 export type Entry = {
   username: string;
@@ -6,11 +6,25 @@ export type Entry = {
   commentId: string;
   permalink: string;
   score: number;
-  /** the line the player added to their comment, if any */
-  note?: string;
+  /** seconds the player used out of the round (undefined for entries made before timed rounds) */
+  secs?: number;
+  /** the outfit itself, so the runway can show it in 3D and spin it */
+  look?: Look;
 };
 
-export type DayInfo = { day: number; dateLabel: string; theme: Theme; closesAt: number };
+/** Length of one styling round. The clock starts when the player taps Start and keeps running if they leave. */
+export const ROUND_SECONDS = 180;
+export const fmtClock = (s: number) => {
+  const t = Math.max(0, Math.ceil(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+export type DayInfo = {
+  day: number;
+  dateLabel: string;
+  theme: Theme;
+  closesAt: number;
+};
 
 export type InitResponse = {
   type: 'init';
@@ -26,42 +40,50 @@ export type InitResponse = {
   me: { streak: number; wins: number };
   /** the player's saved outfits (both bodies), so nothing is lost between sessions/devices */
   draft: Wardrobe | null;
+  /** when this player started today's 180-second round (server ms), or null if not started */
+  startedAt: number | null;
+  /** coins and the animal characters this player owns */
   wallet: Wallet;
-  /** the player's Reddit avatar, if they have one */
-  avatar: string | null;
-  subreddit: string | null;
-  /** already tapped Join from inside the game */
-  joined: boolean;
-  /** prints worn in the saved draft, so the doll can draw them right away */
-  arts: ArtDef[];
 };
 
-/** yesterday's payout, shown once */
+/** a closed runway's payout to this player, shown once */
 export type Reward = { day: number; rank: number; of: number; coins: number };
+/** `owned` holds bought animal ids ('cat', 'fox'…); clothes are always free */
 export type Wallet = { coins: number; owned: string[]; lastReward: Reward | null };
-export type UnlockRequest = { kind: 'item' | 'species'; id: string };
-export type UnlockResponse = { type: 'unlock'; wallet: Wallet };
-export type ArtsResponse = { type: 'arts'; top: ArtDef[]; fresh: ArtDef[]; mine: ArtDef[] };
-export type ArtCreateRequest = { name: string; px: string };
-export type ArtCreateResponse = { type: 'art'; art: ArtDef };
+export type BuyRequest = { species: string };
+export type BuyResponse = { type: 'buy'; wallet: Wallet };
 
-export type SubmitRequest = { look: Look; image: string; note?: string };
-export type SubmitResponse = { type: 'submit'; entry: Entry; postedAs: 'user' | 'app' };
+export type StartResponse = {
+  type: 'start';
+  startedAt: number;
+  serverNow: number;
+};
 
-export type RunwayResponse = { type: 'runway'; runway: Entry[]; entries: number };
+export type SubmitRequest = { look: Look; image: string };
+export type SubmitResponse = {
+  type: 'submit';
+  entry: Entry;
+  postedAs: 'user' | 'app';
+};
+
+export type RunwayResponse = {
+  type: 'runway';
+  runway: Entry[];
+  entries: number;
+};
 
 export type SplashResponse = {
   type: 'splash';
   info: DayInfo;
   entries: number;
   posted: boolean;
-  closed: boolean;
   topImage: string | null;
-  topName: string | null;
-  topScore: number;
   winnerImage: string | null;
   winnerName: string | null;
-  winnerScore: number;
 };
 
 export type ErrorResponse = { status: 'error'; message: string };
+
+/** keep a quoted phrase like “u up?” on one line when the title wraps */
+export const keepQuotes = (t: string) =>
+  t.replace(/“[^”]*”/g, (m) => m.replace(/ /g, '\u00a0'));

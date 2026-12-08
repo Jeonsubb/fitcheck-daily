@@ -16,13 +16,11 @@ const rnd = (n: number) => Math.floor(Math.random() * n);
 const app = new Hono();
 app.route('/api', api);
 app.post('/ctl', async (c) => {
-  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean; coins?: number }>();
+  const q = await c.req.json<{ shift?: number; day?: number; bots?: number; user?: string; votes?: boolean }>();
   if (q.shift !== undefined) shift = q.shift;
   if (q.day !== undefined) context.postData = { day: q.day };
   if (q.user) setUser(q.user);
   const day = context.postData.day;
-  // test purse: {user, coins} sets that player's balance
-  if (q.coins !== undefined && q.user) await redis.hSet(keys.wallet(q.user), { coins: String(q.coins), welcomed: '1' });
   if (q.bots) {
     void dayInfo;
     for (const n of Object.keys(BOTS).slice(0, q.bots)) {
@@ -41,5 +39,5 @@ app.post('/ctl', async (c) => {
   return c.json({ ok: true });
 });
 app.use('/*', serveStatic({ root: './dist/client' }));
-serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 5199) });
+serve({ fetch: app.fetch, port: 5199 });
 console.log('up');

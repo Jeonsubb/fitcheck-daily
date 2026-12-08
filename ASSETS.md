@@ -20,10 +20,3 @@ Edit a row in `catalog.json` (or in the sheet, then export it). Change `params`,
 
 ## Look and feel
 The style is a vinyl figure: 3-step toon shading plus a dark ink outline (#2b211c). To change its personality, start with `gradient` (the shading steps), `INK`, and the proportions in `Y`/`TORSO` in `doll.ts`.
-
-
-## Fonts
-Bundled in `public/fonts`, all SIL Open Font License 1.1: **Anton** (display), **Archivo** (UI, variable 400–800), **Instrument Serif** italic (situation lines). Downloaded from Google Fonts.
-
-## Character thumbnails
-`public/species.webp` is rendered from the game's own doll (default outfit per character). See HANDOFF section 7.

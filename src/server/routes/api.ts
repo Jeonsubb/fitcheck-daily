@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { context, reddit } from '@devvit/web/server';
+import { reddit } from '@devvit/web/server';
 import {
   dayForCurrentPost,
   isClosed,
@@ -7,32 +7,28 @@ import {
   readMe,
   readMine,
   readRunway,
+  readStart,
   readWinner,
   refreshScores,
   resolveDay,
   saveDraft,
+  startRound,
   submitFit,
   readWallet,
-  unlock,
+  buySpecies,
   seenReward,
-  createArt,
-  readArts,
-  readArtsById,
-  readProfile,
-  joinSubreddit,
 } from '../core/game';
 import { dayInfo, todayNumber } from '../core/day';
-import { artsIn, validateWardrobe } from '../../shared/wardrobe';
+import { validateWardrobe } from '../../shared/wardrobe';
 import type {
   ErrorResponse,
   InitResponse,
   RunwayResponse,
   SplashResponse,
+  StartResponse,
   SubmitRequest,
   SubmitResponse,
-  UnlockResponse,
-  ArtsResponse,
-  ArtCreateResponse,
+  BuyResponse,
 } from '../../shared/api';
 
 export const api = new Hono();
@@ -49,13 +45,9 @@ api.get('/splash', async (c) => {
       info: dayInfo(day),
       entries,
       posted: mine !== null,
-      closed: isClosed(day),
       topImage: runway[0]?.mediaUrl ?? null,
-      topName: runway[0]?.username ?? null,
-      topScore: runway[0]?.score ?? 0,
       winnerImage: prevWinner?.mediaUrl ?? null,
       winnerName: prevWinner?.username ?? null,
-      winnerScore: prevWinner?.score ?? 0,
     });
   } catch (e) {
     console.error('splash', e);
@@ -74,9 +66,15 @@ api.get('/init', async (c) => {
       const w = (await resolveDay(day - 1)) ?? (await readWinner(day - 1));
       yesterday = { info: dayInfo(day - 1), winner: w };
     }
-    const [{ runway, entries }, mine, me, draft, wallet] = await Promise.all([readRunway(day), readMine(day, user), readMe(user), readDraft(user), readWallet(user)]);
-    const arts = draft ? await readArtsById([...artsIn(draft.looks.f), ...artsIn(draft.looks.m)]) : [];
-    const profile = await readProfile(user);
+    const [{ runway, entries }, mine, me, draft, startedAt, wallet] =
+      await Promise.all([
+        readRunway(day),
+        readMine(day, user),
+        readMe(user),
+        readDraft(user),
+        readStart(day, user),
+        readWallet(user),
+      ]);
     return c.json<InitResponse>({
       type: 'init',
       username: user,
@@ -90,11 +88,8 @@ api.get('/init', async (c) => {
       yesterday,
       me,
       draft,
+      startedAt,
       wallet,
-      arts,
-      avatar: profile.avatar,
-      subreddit: context.subredditName ?? null,
-      joined: profile.joined,
     });
   } catch (e) {
     console.error('init', e);
@@ -118,6 +113,20 @@ api.post('/draft', async (c) => {
   }
 });
 
+api.post('/start', async (c) => {
+  try {
+    const user = await reddit.getCurrentUsername();
+    if (!user) return c.json<ErrorResponse>(fail('Log in to play'), 401);
+    const day = dayForCurrentPost();
+    if (isClosed(day)) return c.json<ErrorResponse>(fail('This runway has closed.'), 400);
+    const startedAt = await startRound(day, user);
+    return c.json<StartResponse>({ type: 'start', startedAt, serverNow: Date.now() });
+  } catch (e) {
+    console.error('start', e);
+    return c.json<ErrorResponse>(fail('Could not start'), 500);
+  }
+});
+
 api.get('/runway', async (c) => {
   const day = dayForCurrentPost();
   await refreshScores(day);
@@ -134,22 +143,22 @@ api.post('/submit', async (c) => {
   } catch {
     return c.json<ErrorResponse>(fail('Bad request'), 400);
   }
-  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image, body.note);
+  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image);
   if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
   return c.json<SubmitResponse>({ type: 'submit', entry: r.entry, postedAs: r.postedAs });
 });
 
-api.post('/unlock', async (c) => {
+api.post('/buy', async (c) => {
   const user = await reddit.getCurrentUsername();
-  if (!user) return c.json<ErrorResponse>(fail('Log in to unlock'), 401);
+  if (!user) return c.json<ErrorResponse>(fail('Log in to buy characters'), 401);
   try {
-    const body = await c.req.json<{ kind?: unknown; id?: unknown }>();
-    const r = await unlock(user, body.kind, body.id);
+    const body = await c.req.json<{ species?: unknown }>();
+    const r = await buySpecies(user, body.species);
     if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
-    return c.json<UnlockResponse>({ type: 'unlock', wallet: r.wallet });
+    return c.json<BuyResponse>({ type: 'buy', wallet: r.wallet });
   } catch (e) {
-    console.error('unlock', e);
-    return c.json<ErrorResponse>(fail('Could not unlock'), 500);
+    console.error('buy', e);
+    return c.json<ErrorResponse>(fail('Could not buy'), 500);
   }
 });
 
@@ -157,40 +166,4 @@ api.post('/reward-seen', async (c) => {
   const user = await reddit.getCurrentUsername();
   if (user) await seenReward(user);
   return c.json({ type: 'ok' });
-});
-
-api.get('/arts', async (c) => {
-  try {
-    const user = (await reddit.getCurrentUsername()) ?? null;
-    return c.json<ArtsResponse>({ type: 'arts', ...(await readArts(user)) });
-  } catch (e) {
-    console.error('arts', e);
-    return c.json<ErrorResponse>(fail('Could not load prints'), 500);
-  }
-});
-
-api.post('/art', async (c) => {
-  const user = await reddit.getCurrentUsername();
-  if (!user) return c.json<ErrorResponse>(fail('Log in to publish a print'), 401);
-  try {
-    const body = await c.req.json<{ name?: unknown; px?: unknown }>();
-    const r = await createArt(todayNumber(), user, body.name, body.px);
-    if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
-    return c.json<ArtCreateResponse>({ type: 'art', art: r.art });
-  } catch (e) {
-    console.error('art', e);
-    return c.json<ErrorResponse>(fail('Could not publish'), 500);
-  }
-});
-
-api.post('/join', async (c) => {
-  const user = await reddit.getCurrentUsername();
-  if (!user) return c.json<ErrorResponse>(fail('Log in to join'), 401);
-  try {
-    await joinSubreddit(user);
-    return c.json({ type: 'ok' });
-  } catch (e) {
-    console.error('join', e);
-    return c.json<ErrorResponse>(fail('Could not join'), 500);
-  }
 });

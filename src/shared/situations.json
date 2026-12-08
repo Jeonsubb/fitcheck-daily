@@ -1,122 +1,32 @@
 [
-  {
-    "title": "First day at your new job.",
-    "twist": "Your boss is a pigeon. He has opinions about your shoes."
-  },
-  {
-    "title": "First trip with your girlfriend.",
-    "twist": "She booked the campsite. It's inside an active volcano."
-  },
-  {
-    "title": "Meeting her parents for the first time.",
-    "twist": "They're all wearing the exact same outfit. It's yours."
-  },
-  {
-    "title": "Job interview.",
-    "twist": "It's being held on a rollercoaster. The HR lady doesn't blink."
-  },
-  {
-    "title": "Your ex's wedding.",
-    "twist": "Surprise: you're the officiant."
-  },
-  {
-    "title": "Grocery run.",
-    "twist": "Somebody rolled out a red carpet in the cereal aisle. Cameras everywhere."
-  },
-  {
-    "title": "Group project presentation.",
-    "twist": "You did nothing. Dress like you did everything."
-  },
-  {
-    "title": "Blind date.",
-    "twist": "Wrong address. It's a funeral. You stay anyway."
-  },
-  {
-    "title": "Moving day.",
-    "twist": "Elevator's broken. You live on the 34th floor. The couch is coming."
-  },
-  {
-    "title": "Traffic court.",
-    "twist": "For parking a shopping cart badly. The judge is your old PE teacher."
-  },
-  {
-    "title": "Your cat's birthday party.",
-    "twist": "Dress code: black tie. The cat did not RSVP."
-  },
-  {
-    "title": "Today's forecast.",
-    "twist": "Sunny, snowing and hailing. Simultaneously. On you specifically."
-  },
-  {
-    "title": "Delivering a pizza.",
-    "twist": "To the president. Extra cheese. Secret service is suspicious of your look."
-  },
-  {
-    "title": "Family reunion.",
-    "twist": "Grandma just announced she's an influencer now. She's filming you."
-  },
-  {
-    "title": "Gym, day one.",
-    "twist": "You signed a 3-year contract. You will go exactly once. Make it count."
-  },
-  {
-    "title": "Last day at your job.",
-    "twist": "You're quitting to become a professional napper. Exit with dignity."
-  },
-  {
-    "title": "Your landlord's yacht party.",
-    "twist": "Your rent pays for this yacht. Blend in."
-  },
-  {
-    "title": "School reunion.",
-    "twist": "Everyone became a CEO. You became... this outfit."
-  },
-  {
-    "title": "Wedding guest.",
-    "twist": "The couple met on a Reddit thread. The whole thread is invited."
-  },
-  {
-    "title": "Haunted house date.",
-    "twist": "The ghost is shy and keeps complimenting your outfit."
-  },
-  {
-    "title": "Monday, 9:00 AM.",
-    "twist": "You've had zero coffee. The meeting has already started. Camera's on."
-  },
-  {
-    "title": "Courtroom witness.",
-    "twist": "You saw a raccoon steal a bagel. You are the only witness."
-  },
-  {
-    "title": "Concert front row.",
-    "twist": "Your phone is at 2%. You can only take one photo. It must be of you."
-  },
-  {
-    "title": "Buying a car.",
-    "twist": "The salesman is a golden retriever in a tie. Negotiate."
-  },
-  {
-    "title": "Airport, Gate 12.",
-    "twist": "Flight delayed 9 hours. This is your home now. Dress for residency."
-  },
-  {
-    "title": "Beach day.",
-    "twist": "It is -14°C. Your friends insist it's still beach day."
-  },
-  {
-    "title": "Proposal dinner.",
-    "twist": "You're not proposing. You just found out the person at the next table is. Steal the spotlight? No. Maybe."
-  },
-  {
-    "title": "Office Halloween party.",
-    "twist": "You forgot it was today. Make your normal clothes a costume."
-  },
-  {
-    "title": "Picking up your kid from school.",
-    "twist": "You don't have a kid. Nobody has noticed yet."
-  },
-  {
-    "title": "Alien abduction.",
-    "twist": "They take one human to represent Earth. It's you. Today."
-  }
+  {"title": "First date at a “cute coffee shop.”", "twist": "Trying to look effortlessly cool."},
+  {"title": "“I’m just grabbing my hoodie back” after a breakup.", "twist": ""},
+  {"title": "Meeting your boyfriend’s/girlfriend’s friends for the first time at a casual bar.", "twist": ""},
+  {"title": "Being the “Third Wheel” on a double date.", "twist": ""},
+  {"title": "Running into your ex at the gym when you’re mid-workout.", "twist": ""},
+  {"title": "Going to a wedding when the invite says “Semi-Formal.”", "twist": "Nobody knows what that means."},
+  {"title": "Sleeping over at your crush’s place for the first time.", "twist": "Morning-after outfit."},
+  {"title": "Family holiday photo where everyone has to wear matching beige/denim.", "twist": ""},
+  {"title": "First day of college classes vs. Finals week.", "twist": ""},
+  {"title": "Remote work: Camera-on Zoom meeting 5 minutes after waking up.", "twist": ""},
+  {"title": "“Business Casual” office dress code on a freezing Monday morning.", "twist": ""},
+  {"title": "Going to a career fair with 50 resumes in hand.", "twist": ""},
+  {"title": "Happy Hour drinks with coworkers right after work.", "twist": ""},
+  {"title": "Giving a 10-minute presentation in front of a 200-person lecture hall.", "twist": ""},
+  {"title": "Studying at a crowded campus coffee shop for 6 hours straight.", "twist": ""},
+  {"title": "Sunday morning grocery run at Trader Joe’s / Target.", "twist": ""},
+  {"title": "Walking your dog at 7 AM in the freezing cold.", "twist": ""},
+  {"title": "6-hour cross-country flight in a middle seat.", "twist": ""},
+  {"title": "Helping a friend move apartments on a hot Saturday.", "twist": ""},
+  {"title": "Going to the airport to pick someone up.", "twist": "Curbside wait."},
+  {"title": "Late-night drive-thru run at Taco Bell / In-N-Out.", "twist": ""},
+  {"title": "Spring weather in the Midwest: 35°F in the morning, 75°F in the afternoon.", "twist": ""},
+  {"title": "Tailgating before a college football game.", "twist": ""},
+  {"title": "Last-minute Halloween party invitation.", "twist": "You have 10 minutes to make a costume."},
+  {"title": "Summer backyard BBQ at a friend’s house.", "twist": ""},
+  {"title": "Thrifting in Brooklyn / Silver Lake trying to look like a local.", "twist": ""},
+  {"title": "Going to the dentist / doctor’s office.", "twist": "Easy access for blood pressure check."},
+  {"title": "Sitting in the “Splash Zone” at a theme park.", "twist": "Universal Studios / Disney."},
+  {"title": "Outdoor summer concert / lawn seating.", "twist": ""},
+  {"title": "Saying “I’ll be ready in 5 minutes” when you haven’t even showered yet.", "twist": ""}
 ]

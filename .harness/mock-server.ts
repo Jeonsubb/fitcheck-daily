@@ -10,9 +10,7 @@ export const media = { upload: async (o: any) => ({ mediaId: 'm' + (++cid), medi
 export const reddit = {
   getCommentById: async (id: string) => ({ id, score: comments.get(id)?.score ?? 1, removed: false, spam: false }),
   getCurrentUsername: async () => currentUser,
-  submitComment: async (o: any) => { const id = 't1_c' + (++cid); comments.set(id, { score: 1, author: currentUser ?? '' }); console.log('COMMENT', o.runAs ?? 'APP', (o.text ?? '').slice(0, 80)); console.log('  ↳ reply to', o.id); return { id, permalink: `/r/FitCheck/comments/abc/x/${id.slice(3)}/`, distinguish: async (sticky?: boolean) => { console.log('PIN', id, sticky); } }; },
-  getSnoovatarUrl: async () => undefined,
-  subscribeToCurrentSubreddit: async () => { console.log('SUBSCRIBE', currentUser); },
+  submitComment: async (o: any) => { const id = 't1_c' + (++cid); comments.set(id, { score: 1, author: currentUser ?? '' }); console.log('COMMENT', o.runAs ?? 'APP', (o.text ?? '').slice(0, 80)); return { id, permalink: `/r/FitCheck/comments/abc/x/${id.slice(3)}/` }; },
   setUserFlair: async (o: any) => { console.log('FLAIR', JSON.stringify(o)); },
   submitCustomPost: async (o: any) => { console.log('POST', JSON.stringify(o)); return { id: 't3_new' }; },
 };
@@ -34,7 +32,7 @@ export const redis = {
   zScore: async (k: string, mem: string) => h(k).get(mem),
   zCard: async (k: string) => h(k).size,
   zRank: async (k: string, mem: string) => { const a = [...h(k).entries()].sort((x: any, y: any) => x[1] - y[1]); const i = a.findIndex((e: any) => e[0] === mem); return i < 0 ? undefined : i; },
-  zRange: async (k: string, s: number, e: number, o: any) => { let a = [...h(k).entries()].sort((x: any, y: any) => x[1] - y[1]); if (o?.reverse) a.reverse(); return a.slice(s, e + 1).map(([member, score]: any) => ({ member, score })); },
+  zRange: async (k: string, s: number, e: number, o: any) => { let a = [...h(k).entries()].sort((x: any, y: any) => x[1] - y[1]); if (o?.reverse) a.reverse(); return a.slice(s, e < 0 ? a.length + e + 1 : e + 1).map(([member, score]: any) => ({ member, score })); },
 };
 export const createServer = undefined;
 export const getServerPort = () => 0;
