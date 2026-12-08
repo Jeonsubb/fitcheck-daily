@@ -23,14 +23,18 @@ const left = (closesAt: number) => {
 // star under the T.P.O masthead, and today's situation is the cover line.
 export const Splash = () => {
   const [d, setD] = useState<SplashResponse | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     fetch('/api/splash')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
       .then((x: SplashResponse | null) => {
         applyTint(x?.info.theme.tint);
         setD(x);
       })
-      .catch(() => setD(null));
+      .catch(() => setFailed(true));
   }, []);
   // closed post: the settled winner of that day is the cover star; open: today's leader,
   // else yesterday's winner
@@ -92,9 +96,15 @@ export const Splash = () => {
             ))}
         </div>
         {!d ? (
-          <button className="go" disabled>
-            …
-          </button>
+          failed ? (
+            <button className="go" onClick={expand}>
+              Open T.P.O ▸
+            </button>
+          ) : (
+            <button className="go" disabled>
+              …
+            </button>
+          )
         ) : today ? (
           <>
             <button className="go" onClick={() => navigateTo(today.url)}>

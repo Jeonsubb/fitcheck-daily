@@ -269,7 +269,8 @@ api.post('/art', async (c) => {
     return c.json<ErrorResponse>(fail('Log in to publish a print'), 401);
   try {
     const body = await c.req.json<{ name?: unknown; px?: unknown }>();
-    const r = await createArt(dayForCurrentPost(), user, body.name, body.px);
+    // the daily print quota follows the real day, not the (possibly old) post
+    const r = await createArt(todayNumber(), user, body.name, body.px);
     if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
     return c.json<ArtCreateResponse>({ type: 'art', art: r.art });
   } catch (e) {

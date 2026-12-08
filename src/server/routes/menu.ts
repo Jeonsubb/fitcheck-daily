@@ -71,11 +71,12 @@ menu.post('/prints', async (c) => {
     if (!arts.length)
       return c.json<UiResponse>({ showToast: 'No community prints yet' }, 200);
     const options = arts.map((a) => ({
-      label:
-        `“${a.name}” by u/${a.by} · worn ${a.uses}× · ${day(a.at)} · ${a.id}`.slice(
-          0,
-          80
-        ),
+      // by code point, so an emoji in a print's name is never cut in half
+      label: Array.from(
+        `“${a.name}” by u/${a.by} · worn ${a.uses}× · ${day(a.at)} · ${a.id}`
+      )
+        .slice(0, 80)
+        .join(''),
       value: a.id,
     }));
     return c.json<UiResponse>(

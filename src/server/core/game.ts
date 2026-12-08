@@ -240,7 +240,7 @@ export const submitFit = async (
       message: `Buy the ${locked.name} first (${locked.cost} coins).`,
     };
   for (const a of artsIn(look))
-    if (!(await redis.get(k.art(a))))
+    if (!(await redis.get(k.art(a))) || (await redis.hGet(k.artsRemoved, a)))
       return {
         ok: false,
         message: 'One of your prints was removed. Pick another.',

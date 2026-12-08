@@ -211,6 +211,9 @@ export const App = () => {
   const [justPosted, setJustPosted] = useState<Entry | null>(null);
   // a practice round: on a closed post you can still dress for its situation; nothing is posted
   const [practice, setPractice] = useState(false);
+  // practice must not overwrite the player's real outfit (local or server draft)
+  const practiceRef = useRef(false);
+  const savedWd = useRef<Wardrobe | null>(null);
   const [starting, setStarting] = useState(false);
   // end of the round in this device's clock (server start + 180 s, corrected for clock skew)
   const [deadline, setDeadline] = useState<number | undefined>(undefined);
@@ -249,6 +252,7 @@ export const App = () => {
   }, []);
 
   useEffect(() => {
+    if (practiceRef.current) return;
     try {
       window.localStorage.setItem(WARDROBE_KEY, JSON.stringify(wd));
     } catch {
@@ -322,10 +326,19 @@ export const App = () => {
 
   const startPractice = () => {
     unlockBgm();
+    if (!practiceRef.current) savedWd.current = wd;
+    practiceRef.current = true;
     setPractice(true);
     setDeadline(Date.now() + ROUND_SECONDS * 1000);
     setWd((w) => ({ ...newWardrobe(), body: w.body, at: Date.now() }));
     setView('edit');
+  };
+  const endPractice = () => {
+    practiceRef.current = false;
+    setPractice(false);
+    if (savedWd.current) setWd(savedWd.current);
+    savedWd.current = null;
+    setView('runway');
   };
 
   const post = async () => {
@@ -404,13 +417,7 @@ export const App = () => {
         </div>
         <div className="foot">
           <div className="row">
-            <button
-              className="ghost"
-              onClick={() => {
-                setPractice(false);
-                setView('runway');
-              }}
-            >
+            <button className="ghost" onClick={endPractice}>
               Results
             </button>
             {today && (
@@ -528,7 +535,7 @@ export const App = () => {
       setLook={setLook}
       setBody={setBody}
       onDone={toConfirm}
-      onRunway={() => setView('runway')}
+      onRunway={practice ? endPractice : () => setView('runway')}
       practice={practice}
     />
   );
@@ -562,7 +569,9 @@ const Intro = ({
             </span>
           </span>
           <span className="hdr-right">
-            <span className="cost">{data.entries} fits</span>
+            <span className="cost">
+              {data.entries} {data.entries === 1 ? 'fit' : 'fits'}
+            </span>
             <Coins n={wallet.coins} />
           </span>
         </div>
@@ -923,10 +932,16 @@ const Editor = ({
       </div>
       <div className="foot">
         <div className="row">
-          {(data.mine || data.entries > 0) && (
+          {practice ? (
             <button className="ghost" onClick={onRunway}>
-              Runway ({data.entries})
+              ← Results
             </button>
+          ) : (
+            (data.mine || data.entries > 0) && (
+              <button className="ghost" onClick={onRunway}>
+                Runway ({data.entries})
+              </button>
+            )
           )}
           <button
             className="go"
@@ -1917,7 +1932,9 @@ const Runway = ({
           {data.avatar && <img className="ava" src={data.avatar} alt="" />}
           <span className="note">
             {data.me.streak > 1 ? `🔥 ${data.me.streak}-day streak · ` : ''}
-            {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}
+            {data.me.wins > 0
+              ? `👑 ${data.me.wins} ${data.me.wins === 1 ? 'crown' : 'crowns'} · `
+              : ''}
             {data.closed
               ? 'a new situation every day at 00:05 UTC'
               : `crown + next situation in ${untilClose(data.info.closesAt)}`}
