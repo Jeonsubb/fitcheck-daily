@@ -5,6 +5,7 @@ import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ROUND_SECONDS, fmtClock, keepQuotes, type SplashResponse } from '../shared/api';
+import { applyTint } from './tint';
 
 const left = (closesAt: number) => {
   const ms = Math.max(0, closesAt - Date.now());
@@ -20,7 +21,10 @@ export const Splash = () => {
   useEffect(() => {
     fetch('/api/splash')
       .then((r) => (r.ok ? r.json() : null))
-      .then((x: SplashResponse | null) => setD(x))
+      .then((x: SplashResponse | null) => {
+        applyTint(x?.info.theme.tint);
+        setD(x);
+      })
       .catch(() => setD(null));
   }, []);
   const leading = !!d?.topImage;

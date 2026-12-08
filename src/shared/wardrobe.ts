@@ -380,23 +380,22 @@ export type Rule =
   | { kind: 'mustPattern'; pattern: Pattern }
   | { kind: 'clash' };
 
-export type Theme = { title: string; blurb: string; rules: Rule[] };
+/** `tint` is the day's paper colour: every situation has its own, so each day looks different. */
+export type Theme = { title: string; blurb: string; rules: Rule[]; tint: string };
+export const DEFAULT_TINT = '#f4f1ea';
+type Situation = { title: string; twist: string; tint?: string };
 
 // Daily situations live in situations.json so they can be edited in Fit Check Studio.
-export const THEMES: Theme[] = (
-  SITUATIONS as { title: string; twist: string }[]
-).map((x) => ({
+const toTheme = (x: Situation): Theme => ({
   title: x.title,
   blurb: x.twist,
   rules: [],
-}));
+  tint: /^#[0-9a-f]{6}$/i.test(x.tint ?? '') ? x.tint! : DEFAULT_TINT,
+});
+export const THEMES: Theme[] = (SITUATIONS as Situation[]).map(toTheme);
 
-export const setSituations = (list: { title: string; twist: string }[]) => {
-  THEMES.splice(
-    0,
-    THEMES.length,
-    ...list.map((x) => ({ title: x.title, blurb: x.twist, rules: [] }))
-  );
+export const setSituations = (list: Situation[]) => {
+  THEMES.splice(0, THEMES.length, ...list.map(toTheme));
 };
 export const themeFor = (day: number): Theme =>
   THEMES[(day - 1) % THEMES.length]!;

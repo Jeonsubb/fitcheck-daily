@@ -210,3 +210,8 @@ Four bugs found in real-Reddit testing of v20, fixed with the repo's earlier fix
 ## Poses: guy and girl stand differently (Jeonsubb, 2026-12-09)
 - `doll.ts`: `WRIST`, `ANKLE` and the new `HEAD_TILT` depend on the body. Guy: feet wide (ankle x 0.205), arms hanging out (wrist x 0.6). Girl: feet together (ankle x 0.108), head tipped 0.13 rad around the neck, hands tucked behind her back (`HANDS_BACK`) unless she holds a bag or a `held` prop, then hands in front at the old spot. Idle: the girl sways side to side (`figure.rotation.z`), the guy only bobs. The snapshot zeroes the sway.
 - Every limb, sleeve, trouser leg, shoe, bracelet and held prop is built from these points, so clothes follow. Checked: tees, shirts, jackets, coats, jeans, shorts, skirts, dresses, jumpsuits, boots, tote/mini bags, wand, balloon, teddy, on both bodies.
+
+## Daily colour (Jeonsubb, 2026-12-09)
+- Every situation in `src/shared/situations.json` has a `tint` (hex). `Theme.tint` carries it to the client; `src/client/tint.ts` sets `--paper` (tint mixed 45% toward white), `--paper-2` and `--tint` on `<html>`.
+- The feed cover background is the tint at full strength; the leading fit sits in a soft radial spotlight of its own backdrop (`.cover .model` mask), and `.cover .bgfill` is hidden.
+- A situation without a tint falls back to `DEFAULT_TINT` (#f4f1ea). The Studio keeps the field when it exports, but has no picker for it yet: edit the hex in the JSON.

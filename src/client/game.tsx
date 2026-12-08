@@ -79,6 +79,7 @@ import {
   type ArtCreateResponse,
 } from '../shared/api';
 import { createDoll, type Doll } from './three/doll';
+import { applyTint } from './tint';
 // The posted picture's caption is drawn on a canvas with the magazine fonts: start loading them now.
 if (typeof document !== 'undefined' && 'fonts' in document) {
   void document.fonts.load('400 34px Anton');
@@ -182,6 +183,9 @@ const loadLocal = (): Wardrobe => {
 
 export const App = () => {
   const [data, setData] = useState<InitResponse | null>(null);
+  // the day's colour: every situation tints the paper differently
+  const tint = data?.info.theme.tint;
+  useEffect(() => applyTint(tint), [tint]);
   const [err, setErr] = useState(false);
   const [view, setView] = useState<View>('edit');
   const [wd, setWd] = useState<Wardrobe>(loadLocal);
