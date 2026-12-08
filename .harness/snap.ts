@@ -23,3 +23,6 @@ const d = createDoll(host);
   d.setLook({ ...defaultLook(), ...l });
   return d.snapshot({ title: 'test', user: 'x', day: 1 });
 };
+
+// style tuning from the console: window.setStyle({ legLength: 0.9 })
+(window as any).setStyle = (p: Parameters<typeof d.setStyle>[0]) => d.setStyle(p);

@@ -370,6 +370,7 @@ const widen = (y: number) => {
   const w = STYLE.bodyWiden;
   return y < 1.4 ? w : y > 1.6 ? w - 0.1 : w - ((y - 1.4) / 0.2) * 0.1;
 };
+const FOOT_GROW = 0.24;
 const chibify = (root: THREE.Object3D) => {
   const done = new Set<THREE.BufferGeometry>();
   root.updateMatrixWorld(true);
@@ -381,10 +382,19 @@ const chibify = (root: THREE.Object3D) => {
     o.quaternion.identity();
     o.scale.set(1, 1, 1);
     const pos = o.geometry.attributes['position'] as THREE.BufferAttribute;
+    const foot = !!o.userData['foot'];
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
       const k = widen(y);
-      pos.setXYZ(i, pos.getX(i) * k, remapY(y) * (y < 1.52 ? STYLE.legLength : 1) + (y < 1.52 ? 0 : remapY(1.52) * (STYLE.legLength - 1)), pos.getZ(i) * k);
+      let x = pos.getX(i), z = pos.getZ(i);
+      if (foot) {
+        // chunkier feet and shoes: grown around each ankle, fading out up the shin so boots stay on the leg
+        const f = 1 + FOOT_GROW * Math.max(0, Math.min(1, (0.36 - y) / 0.3));
+        const cx = x >= 0 ? 0.14 : -0.14;
+        x = cx + (x - cx) * f;
+        z *= f;
+      }
+      pos.setXYZ(i, x * k, remapY(y) * (y < 1.52 ? STYLE.legLength : 1) + (y < 1.52 ? 0 : remapY(1.52) * (STYLE.legLength - 1)), z * k);
     }
     smoothSeams(o.geometry);
     o.geometry.computeBoundingSphere();
@@ -537,7 +547,9 @@ const addBody = (g: THREE.Group, skin: string, limbs?: string) => {
     const foot = new THREE.SphereGeometry(0.09, 16, 12);
     foot.scale(0.75, 0.45, 1.6);
     foot.translate(ANKLE(s).x, 0.05, 0.07);
-    g.add(inked(foot, lm));
+    const footG = inked(foot, lm);
+    footG.traverse((o) => (o.userData['foot'] = true));
+    g.add(footG);
   }
   // neck
   g.add(inked(limb(new THREE.Vector3(0, 2.84, -0.01), new THREE.Vector3(0, 2.62, 0), 0.075, 0.085), m));
@@ -763,6 +775,7 @@ const addHead = (g: THREE.Group, l: Look) => {
         onFace(new THREE.PlaneGeometry(r * 0.5, r * 0.14), ink, ex + r * 0.92 * s, ey + r * 0.72, 0.55 * s, 0.0025);
       }
     };
+    const eye0 = g.children.length;
     switch (face) {
       case 'dead':
         onFace(new THREE.PlaneGeometry(0.1, 0.016), ink, ex, ey);
@@ -804,6 +817,8 @@ const addHead = (g: THREE.Group, l: Look) => {
       default:
         richEye(0.064);
     }
+    // open eyes blink: everything drawn for this eye is squashed toward its own middle for a moment
+    if (face !== 'dead' && face !== 'cry' && !(face === 'wink' && s === -1)) for (const o of g.children.slice(eye0)) o.userData['blinkY'] = ey;
     if (l.liner && face !== 'dead' && face !== 'cry') onFace(new THREE.PlaneGeometry(0.06, 0.016), ink, ex + 0.07 * s, ey + 0.045, 0.6 * s, 0.002);
     // brows
     const bw = l.brows === 'b_bold' ? 0.032 : l.brows === 'b_thin' ? 0.01 : 0.02;
@@ -888,7 +903,8 @@ const addHair = (g: THREE.Group, l: Look) => {
     const pos = geo.attributes['position'] as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const vy = pos.getY(i);
-      const taper = 0.25 + 0.75 * Math.pow((vy + 1) / 2, 0.7);
+      // tips stay fairly wide so a fringe reads as soft scallops, not spikes
+      const taper = 0.46 + 0.54 * Math.pow((vy + 1) / 2, 0.7);
       pos.setXYZ(i, pos.getX(i) * w * taper, vy * len, pos.getZ(i) * 0.035 + Math.pow(Math.max(0, -vy), 2) * 0.03);
     }
     geo.computeVertexNormals();
@@ -919,7 +935,7 @@ const addHair = (g: THREE.Group, l: Look) => {
     const dashes: [number, number][] = [[-0.95, 0.32], [-0.55, 0.42], [-0.06, 0.3], [0.3, 0.38], [0.74, 0.22]];
     for (const [a0, len] of dashes) {
       // phi 0 faces +z after the -PI/2 offset; theta band sits above the fringe roots
-      const geo = new THREE.SphereGeometry(r * 1.012, 10, 3, Math.PI / 2 + a0 - len / 2, len, Math.PI * 0.295, Math.PI * 0.03);
+      const geo = new THREE.SphereGeometry(r * 1.012, 10, 3, Math.PI / 2 + a0 - len / 2, len, Math.PI * 0.298, Math.PI * 0.019);
       geo.scale(1, 1.1, 0.98);
       geo.rotateX(rotX);
       geo.translate(0, y, z);
@@ -1804,7 +1820,7 @@ export type Focus = 'body' | 'face' | 'feet';
 /** framed height (world units) and the height the camera looks at, per focus */
 const FOCUS: Record<Focus, { h: number; y: number }> = {
   body: { h: 3.35, y: 1.46 },
-  face: { h: 2.05, y: 2.12 },
+  face: { h: 2.05, y: 2.05 },
   feet: { h: 1.75, y: 0.64 },
 };
 const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1931,7 +1947,11 @@ export const createDoll = (host: HTMLElement): Doll => {
     addHead(headG, l);
     const item = (g: Garment | null) => (g ? itemById(g.id) : undefined);
     const sh = item(l.shoes);
-    if (l.shoes && sh) buildShoes(ctx, l.shoes, sh.p);
+    if (l.shoes && sh) {
+      const n0 = bodyG.children.length;
+      buildShoes(ctx, l.shoes, sh.p);
+      for (const c of bodyG.children.slice(n0)) c.traverse((o) => (o.userData['foot'] = true));
+    }
     const dr = item(l.dress);
     if (l.dress && dr) buildDress(ctx, l.dress, dr.p, dr.base);
     else {
@@ -1974,7 +1994,20 @@ export const createDoll = (host: HTMLElement): Doll => {
     chibify(bodyG);
     headG.scale.setScalar(STYLE.headScale);
     headG.position.set(0, STYLE.headY + remapY(1.52) * (STYLE.legLength - 1) - Y.head * STYLE.headScale, -0.02);
-    figure.add(bodyG, headG);
+    // the head hangs from a pivot at the neck so it can sway a little
+    const neckY = headG.position.y + (Y.head - 0.3) * STYLE.headScale;
+    headPivot = new THREE.Group();
+    headPivot.position.set(0, neckY, 0);
+    headG.position.y -= neckY;
+    headPivot.add(headG);
+    figure.add(bodyG, headPivot);
+    blinkers = [];
+    headG.traverse((o) => {
+      // every layer of an eye closes toward the same line, the eye's own height
+      if (o instanceof THREE.Mesh && typeof o.userData['blinkY'] === 'number') blinkers.push({ m: o, cy: o.userData['blinkY'] as number });
+    });
+    // stickers live in figure space, so a head with stickers on the doll keeps still
+    swayOn = l.stickers.length === 0;
     addOutlines(figure);
     stickerMeshes = l.stickers.map((s) => {
       const geo = new THREE.PlaneGeometry(0.16 * s.k, 0.16 * s.k);
@@ -2021,6 +2054,17 @@ export const createDoll = (host: HTMLElement): Doll => {
   const view = { ...FOCUS.body };
   let popAt = -1e9;
   let looks = 0;
+  let headPivot: THREE.Group | null = null;
+  let blinkers: { m: THREE.Mesh; cy: number }[] = [];
+  let swayOn = true;
+  let blinkAt = -1e9;
+  let nextBlink = performance.now() + 1800;
+  const setLids = (k: number) => {
+    for (const b of blinkers) {
+      b.m.scale.y = k;
+      b.m.position.y = b.cy * (1 - k);
+    }
+  };
   const resize = () => {
     const r = host.getBoundingClientRect();
     size.w = Math.max(1, r.width);
@@ -2064,6 +2108,20 @@ export const createDoll = (host: HTMLElement): Doll => {
     turntable.position.y = Math.abs(Math.sin(t * 2.2)) * 0.035 * STYLE.bounce;
     const sx = 1 + Math.sin(t * 4.4) * 0.008 * STYLE.bounce;
     turntable.scale.set(sx + pop, 2 - sx - pop * 0.8, 1 + pop);
+    // idle life: a blink every few seconds (sometimes two in a row) and a slow sway of the head
+    if (!CALM && STYLE.bounce > 0) {
+      if (now >= nextBlink) {
+        blinkAt = now;
+        nextBlink = now + (Math.random() < 0.18 ? 330 : 2400 + Math.random() * 3400);
+      }
+      const bp = (now - blinkAt) / 150;
+      setLids(bp >= 0 && bp < 1 ? 1 - Math.sin(bp * Math.PI) * 0.92 : 1);
+      if (headPivot) {
+        const on = swayOn ? STYLE.bounce : 0;
+        headPivot.rotation.z = Math.sin(t * 0.9) * 0.032 * on;
+        headPivot.rotation.x = Math.sin(t * 1.3 + 1) * 0.012 * on;
+      }
+    }
     ink.render(scene, camera);
     raf = requestAnimationFrame(loop);
   };
@@ -2090,6 +2148,9 @@ export const createDoll = (host: HTMLElement): Doll => {
     const keepPos = turntable.position.y;
     turntable.position.y = 0;
     turntable.scale.set(1, 1, 1);
+    // the picture is always eyes open, head straight
+    setLids(1);
+    headPivot?.rotation.set(0, 0, 0);
     ink.render(scene, camera);
     turntable.position.y = keepPos;
     const out = document.createElement('canvas');
