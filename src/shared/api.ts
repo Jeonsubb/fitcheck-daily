@@ -25,6 +25,11 @@ export type InitResponse = {
   /** the player's saved outfits (both bodies), so nothing is lost between sessions/devices */
   draft: Wardrobe | null;
   wallet: Wallet;
+  /** the player's Reddit avatar, if they have one */
+  avatar: string | null;
+  subreddit: string | null;
+  /** already tapped Join from inside the game */
+  joined: boolean;
   /** prints worn in the saved draft, so the doll can draw them right away */
   arts: ArtDef[];
 };
@@ -48,9 +53,13 @@ export type SplashResponse = {
   info: DayInfo;
   entries: number;
   posted: boolean;
+  closed: boolean;
   topImage: string | null;
+  topName: string | null;
+  topScore: number;
   winnerImage: string | null;
   winnerName: string | null;
+  winnerScore: number;
 };
 
 export type ErrorResponse = { status: 'error'; message: string };

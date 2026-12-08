@@ -1,7 +1,7 @@
 import ICONS from '../shared/icons.json';
 import './index.css';
 
-import { StrictMode, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import React, { StrictMode, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { navigateTo, showToast } from '@devvit/web/client';
 import {
@@ -34,6 +34,7 @@ import {
   PRINT_CHARS,
   PRINT_SIZE,
   REWARD_TABLE,
+  rewardFor,
   SPECIES,
   addArts,
   isAnimal,
@@ -57,20 +58,31 @@ import { createDoll, type Doll } from './three/doll';
 
 type View = 'edit' | 'confirm' | 'runway';
 type Tab = 'who' | 'face' | 'hair' | 'top' | 'bottom' | 'dress' | 'outer' | 'shoes' | 'acc' | 'point' | 'make' | 'bg';
-const TABS: [Tab, string][] = [
-  ['who', 'Character'],
-  ['face', 'Face'],
-  ['hair', 'Hair'],
-  ['top', 'Tops'],
-  ['bottom', 'Bottoms'],
-  ['dress', 'Dresses'],
-  ['outer', 'Outer'],
-  ['shoes', 'Shoes'],
-  ['acc', 'Accessories'],
-  ['point', 'Stickers ✦'],
-  ['make', 'Prints ✎'],
-  ['bg', 'Backdrop'],
+type Group = 'who' | 'face' | 'wear' | 'stick';
+/** four tools on the stage; each opens its own row of tabs in the sheet */
+const GROUPS: { id: Group; label: string; tabs: [Tab, string][] }[] = [
+  { id: 'who', label: 'Who', tabs: [['who', 'Character'], ['bg', 'Backdrop']] },
+  { id: 'face', label: 'Face', tabs: [['face', 'Face'], ['hair', 'Hair']] },
+  { id: 'wear', label: 'Wear', tabs: [['top', 'Tops'], ['bottom', 'Bottoms'], ['dress', 'Dresses'], ['outer', 'Outer'], ['shoes', 'Shoes'], ['acc', 'Extras']] },
+  { id: 'stick', label: 'Stick', tabs: [['point', 'Stickers'], ['make', 'Make a print']] },
 ];
+const GROUP_ICON: Record<Group, string> = {
+  who: '<circle cx="12" cy="9" r="4"/><path d="M5 20c1.500-3.500 4-5 7-5s5.500 1.500 7 5"/>',
+  face: '<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10.500" r=".8" fill="currentColor"/><circle cx="15" cy="10.500" r=".8" fill="currentColor"/><path d="M9 15c1.800 1.400 4.200 1.400 6 0"/>',
+  wear: '<path d="M8 4l4 2 4-2 4 4-3 3v9H7v-9L4 8z"/>',
+  stick: '<path d="M12 3l2.500 5.500L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.500-.500z"/>',
+};
+const Coin = () => <i className="coin-dot" aria-label="coins" />;
+const LockIc = () => (
+  <svg viewBox="0 0 10 10" aria-hidden="true">
+    <rect x="1.5" y="4.5" width="7" height="5" rx="1" fill="currentColor" />
+    <path d="M3 4.5V3a2 2 0 0 1 4 0v1.500" fill="none" stroke="currentColor" strokeWidth="1.3" />
+  </svg>
+);
+// character thumbnails: one row in /species.webp, in SPECIES order (see HANDOFF section 7)
+const SPECIES_SPRITE = 9;
+const speciesPic = (i: number): CSSProperties | null =>
+  i < SPECIES_SPRITE ? { backgroundImage: 'url(/species.webp)', backgroundSize: `${SPECIES_SPRITE * 100}% 100%`, backgroundPosition: `${(i / (SPECIES_SPRITE - 1)) * 100}% 0` } : null;
 
 // ---- wallet: the server's copy, shared with every panel ----
 let WALLET: Wallet = { coins: 0, owned: [], lastReward: null };
@@ -237,15 +249,15 @@ export const App = () => {
   if (view === 'confirm' && preview) {
     return (
       <div className="app">
-        <Header data={data} look={look} coins={wallet.coins} />
+        <PageHead kicker={`Fit Check No. ${data.info.day}`} title="Ready?" sit={data.info.theme.title} right={<span className="coins"><Coin />{wallet.coins}</span>} />
         <div className="scroll">
           <img className="preview" src={preview} alt="Your fit" />
-          <p className="note">This image will be posted as a comment from your account. Upvotes decide the winner.</p>
+          <p className="note">This goes up as a reply on the runway thread, from your account. Upvotes decide the winner.</p>
         </div>
         <div className="foot">
           <div className="row">
             <button className="ghost" onClick={() => setView('edit')} disabled={posting}>
-              ← Keep styling
+              Keep styling
             </button>
             <button className="go" style={{ flex: 2 }} onClick={post} disabled={posting}>
               {posting ? 'Posting…' : 'Post my fit'}
@@ -256,56 +268,41 @@ export const App = () => {
     );
   }
 
-  const rewardPop = wallet.lastReward ? (
-    <RewardPop
-      wallet={wallet}
-      onClose={() => {
-        setWallet({ ...wallet, lastReward: null });
-        void fetch('/api/reward-seen', { method: 'POST' }).catch(() => undefined);
-      }}
-    />
-  ) : null;
+  const closeResults = (next?: View) => {
+    setWallet({ ...wallet, lastReward: null });
+    void fetch('/api/reward-seen', { method: 'POST' }).catch(() => undefined);
+    if (next) setView(next);
+  };
+  const results = wallet.lastReward ? <Results wallet={wallet} onClose={closeResults} canStyle={!data.mine && !data.closed} /> : null;
 
   if (view === 'runway')
     return (
       <>
         <Runway data={data} wallet={wallet} onEdit={() => setView('edit')} setData={setData} />
-        {rewardPop}
+        {results}
       </>
     );
 
   return (
     <>
       <Editor data={data} wallet={wallet} setWallet={setWallet} look={look} setLook={setLook} setBody={setBody} onDone={toConfirm} onRunway={() => setView('runway')} />
-      {rewardPop}
+      {results}
     </>
   );
 };
 
-const Header = ({ data, look, coins }: { data: InitResponse; look: Look; coins?: number }) => {
-  const checks = checkRules(look, data.info.theme);
-  return (
-    <div className="hdr">
-      <div className="hdr-top">
-        <span className="mark">
-          <b>FIT CHECK</b>#{data.info.day} · today’s situation
-        </span>
-        {coins !== undefined && <span className="coins" title="Coins: earn them on the runway, spend them on new pieces">🪙 {coins}</span>}
+const PageHead = ({ kicker, title, sit, right }: { kicker: string; title: string; sit?: string; right?: React.ReactNode }) => (
+  <div className="pagehd">
+    <div>
+      <div className="kick" style={{ color: 'var(--dim)', marginBottom: 6 }}>
+        {kicker}
       </div>
-      <div className="theme">{data.info.theme.title}</div>
-      <div className="blurb twist">{data.info.theme.blurb}</div>
-      {checks.length > 0 && (
-        <div className="rules">
-          {checks.map((c) => (
-            <span key={c.label} className={`rule ${c.ok ? 'ok' : 'no'}`}>
-              {c.ok ? '✓' : '○'} {c.label}
-            </span>
-          ))}
-        </div>
-      )}
+      <h2>{title}</h2>
+      {sit && <div className="sit">{sit}</div>}
     </div>
-  );
-};
+    {right}
+  </div>
+);
 
 const Editor = ({
   data,
@@ -326,7 +323,10 @@ const Editor = ({
   onDone: (image: string) => void;
   onRunway: () => void;
 }) => {
-  const [tab, setTab] = useState<Tab>('who');
+  const [tab, setTab] = useState<Tab>('top');
+  const group = GROUPS.find((g) => g.tabs.some(([t]) => t === tab)) ?? GROUPS[2]!;
+  const [sitOpen, setSitOpen] = useState(true);
+  const stop = (e: RPointerEvent<HTMLElement>) => e.stopPropagation();
   const [, rerender] = useState(0);
   const locked = lockedIn(look, wallet.owned);
   const lockedCount = locked.items.length + (locked.species ? 1 : 0);
@@ -429,19 +429,44 @@ const Editor = ({
     }
   };
 
+  const short = wallet.coins < locked.cost;
   return (
     <div className="app">
-      <Header data={data} look={look} coins={wallet.coins} />
-      <div className="stage" style={{ background: BACKDROPS[look.bg] }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
+      <div className="stage" style={{ background: BACKDROPS[look.bg] }} onPointerDown={(e) => { setSitOpen(false); onDown(e); }} onPointerMove={onMove} onPointerUp={onUp}>
         <div className="doll3d" ref={hostRef} />
-        <BodySwitch body={look.body ?? 'f'} setBody={setBody} />
+        <div className="topbar" onPointerDown={stop}>
+          <button className={`sitchip ${sitOpen ? 'open' : ''}`} onClick={() => setSitOpen(!sitOpen)} aria-expanded={sitOpen}>
+            <span className="t">{data.info.theme.title}</span>
+            <span className="b">{data.info.theme.blurb}</span>
+            {sitOpen && checks.length > 0 && (
+              <span className="rules">
+                {checks.map((c) => (
+                  <span key={c.label} className={`rule ${c.ok ? 'ok' : 'no'}`}>
+                    {c.ok ? '✓' : '○'} {c.label}
+                  </span>
+                ))}
+              </span>
+            )}
+          </button>
+          <span className="coins" title="Coins: earn them on the runway, spend them on new pieces">
+            <Coin />
+            {wallet.coins}
+          </span>
+        </div>
+        <div className="tools" onPointerDown={stop}>
+          {GROUPS.map((g) => (
+            <button key={g.id} className={`tool ${group.id === g.id ? 'on' : ''}`} onClick={() => setTab(g.tabs[0]![0])} aria-pressed={group.id === g.id}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: GROUP_ICON[g.id] }} />
+              {g.label}
+            </button>
+          ))}
+        </div>
         {lockedCount > 0 && (
-          <div className="trybar" onPointerDown={(e) => e.stopPropagation()}>
-            <span>
-              🔒 Trying on {lockedCount === 1 ? (locked.species?.name ?? locked.items[0]?.name) : `${lockedCount} locked pieces`}
-            </span>
-            <button onClick={unlockAll} disabled={unlocking}>
-              {unlocking ? '…' : `Unlock · 🪙 ${locked.cost}`}
+          <div className="trybar" onPointerDown={stop}>
+            <span>Trying on: {lockedCount === 1 ? (locked.species?.name ?? locked.items[0]?.name) : `${lockedCount} locked pieces`}</span>
+            <button className={short ? 'short' : ''} onClick={unlockAll} disabled={unlocking}>
+              {unlocking ? '…' : short ? 'Need' : 'Unlock'} <Coin />
+              {short ? locked.cost - wallet.coins : locked.cost}
             </button>
           </div>
         )}
@@ -449,53 +474,50 @@ const Editor = ({
           <span>{placing ? `tap the outfit to place the ${placing}` : tab === 'point' && look.stickers.length ? 'drag a sticker to move it · drag elsewhere to spin' : 'drag to spin'}</span>
         </div>
       </div>
-      <div className="tabs">
-        {TABS.map(([t, label]) => (
-          <button key={t} className={`tab ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="panel">
-        {tab === 'who' && <CharacterPanel look={look} setLook={setLook} />}
-        {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
-        {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
-        {(tab === 'top' || tab === 'bottom' || tab === 'dress' || tab === 'outer' || tab === 'shoes') && (
-          <GarmentPanel key={tab} slot={tab} look={look} setLook={setLook} />
-        )}
-        {tab === 'acc' && <AccPanel look={look} setLook={setLook} focus={accFocus} setFocus={setAccFocus} />}
-        {tab === 'point' && (
-          <PointPanel look={look} setLook={setLook} focus={stickerFocus} setFocus={setStickerFocus} placing={placing} setPlacing={setPlacing} />
-        )}
-        {tab === 'make' && <MakePanel />}
-        {tab === 'bg' && (
-          <>
-            <div className="sub-h">Backdrop</div>
-            <div className="swatches">
-              {BACKDROPS.map((c, i) => (
-                <button key={c} className={`sw ${look.bg === i ? 'on' : ''}`} style={{ background: c }} onClick={() => setLook({ ...look, bg: i })} />
-              ))}
-            </div>
-          </>
-        )}
+      <div className="sheet">
+        <div className="rail" role="tablist">
+          {group.tabs.map(([t, label]) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="panel">
+          {tab === 'who' && <CharacterPanel look={look} setLook={setLook} setBody={setBody} />}
+          {tab === 'face' && <FacePanel look={look} setLook={setLook} />}
+          {tab === 'hair' && <HairPanel look={look} setLook={setLook} />}
+          {(tab === 'top' || tab === 'bottom' || tab === 'dress' || tab === 'outer' || tab === 'shoes') && (
+            <GarmentPanel key={tab} slot={tab} look={look} setLook={setLook} />
+          )}
+          {tab === 'acc' && <AccPanel look={look} setLook={setLook} focus={accFocus} setFocus={setAccFocus} />}
+          {tab === 'point' && (
+            <PointPanel look={look} setLook={setLook} focus={stickerFocus} setFocus={setStickerFocus} placing={placing} setPlacing={setPlacing} />
+          )}
+          {tab === 'make' && <MakePanel />}
+          {tab === 'bg' && (
+            <>
+              <div className="sub-h">Backdrop</div>
+              <div className="swatches">
+                {BACKDROPS.map((c, i) => (
+                  <button key={c} className={`sw ${look.bg === i ? 'on' : ''}`} style={{ background: c }} aria-label={`Backdrop ${i + 1}`} onClick={() => setLook({ ...look, bg: i })} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
       <div className="foot">
         <div className="row">
           {(data.mine || data.entries > 0) && (
             <button className="ghost" onClick={onRunway}>
-              Runway ({data.entries})
+              Runway · {data.entries}
             </button>
           )}
-          <button className="go" style={{ flex: 2 }} disabled={!ready || !!data.mine} onClick={finish}>
-            {data.mine ? 'Already posted today' : lockedCount > 0 ? 'Unlock to post' : ready ? (data.entries > 0 ? 'Post the fit ▸' : 'Ready. Post the fit ▸') : 'Meet the rules'}
+          <button className="go" disabled={!ready || !!data.mine} onClick={finish}>
+            {data.mine ? 'Already posted today' : lockedCount > 0 ? 'Unlock to post' : ready ? 'Walk the runway' : 'Meet the rules'}
           </button>
         </div>
-        {lockedCount > 0 && (
-          <div className="note">
-            Try-ons are free. To post, unlock them (🪙 {locked.cost}) or swap them out
-            {wallet.coins < locked.cost ? ` · you have 🪙 ${wallet.coins}` : ''}.
-          </div>
-        )}
+        {lockedCount > 0 && <div className="note">Try-ons are free. To post, unlock them or swap them out.</div>}
         {lockedCount === 0 && !ready && firstFail && <div className="note">Still needed: {firstFail.label}</div>}
       </div>
     </div>
@@ -532,7 +554,14 @@ const Tile = ({ id, on, onClick, label, sub, price, lock }: { id: string; on: bo
   const ic = iconStyle(id);
   return (
     <button className={`tile ${ic ? 'pic' : 'txt'} ${on ? 'on' : ''} ${lock ? 'locked' : ''}`} onClick={onClick} data-id={id} title={sub ? `${label}: ${sub}` : label}>
-      {lock ? <span className="lk">🔒{lock}</span> : price !== undefined && price > 0 && <span className="px">${price}</span>}
+      {lock ? (
+        <span className="lk">
+          <LockIc />
+          {lock}
+        </span>
+      ) : (
+        price !== undefined && price > 0 && <span className="px">${price}</span>
+      )}
       {ic && <span className="ic" style={ic} />}
       <span className="nm2">{label}</span>
       {sub && !ic && <span className="sub">{sub}</span>}
@@ -576,12 +605,12 @@ const FacePanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }
 
 // Girl and Guy are two separate characters: each keeps its own outfit.
 const BodySwitch = ({ body, setBody }: { body: Body; setBody: (b: Body) => void }) => (
-  <div className="bodysw" onPointerDown={(e) => e.stopPropagation()}>
+  <div className="bodysw">
     <button className={body === 'f' ? 'on' : ''} onClick={() => setBody('f')}>
-      ♀ Girl
+      Girl
     </button>
     <button className={body === 'm' ? 'on' : ''} onClick={() => setBody('m')}>
-      ♂ Guy
+      Guy
     </button>
   </div>
 );
@@ -615,9 +644,9 @@ const HairPanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }
 // section opens first; the other one is a tap away (anyone can wear anything).
 const BodyFilter = ({ body, all, setAll }: { body: Body; all: boolean; setAll: (b: boolean) => void }) => {
   const other: Body = body === 'm' ? 'f' : 'm';
-  const label = (b: Body) => (b === 'm' ? "♂ Men's" : "♀ Women's");
+  const label = (b: Body) => (b === 'm' ? "Men's" : "Women's");
   return (
-    <div className="chips" style={{ marginBottom: 6 }}>
+    <div className="chips seg">
       <button className={`chip ${!all ? 'on' : ''}`} onClick={() => setAll(false)}>
         {label(body)}
       </button>
@@ -656,7 +685,7 @@ const GarmentOptions = ({ g, onChange }: { g: Garment; onChange: (g: Garment) =>
                 if (!first) return toast('No prints yet. Draw the first one in the “Make a print” tab!');
                 onChange({ ...g, pattern: 'print', art: first });
               }}>
-              community print ✦
+              community print
             </button>
           </div>
           {g.pattern === 'print' && <PrintPicker g={g} onChange={onChange} />}
@@ -681,7 +710,7 @@ const BaseFilter = ({ items, value, onPick }: { items: { base: string }[]; value
   const bases = [...new Set(items.map((i) => i.base))];
   if (bases.length < 2) return null;
   return (
-    <div className="chips" style={{ marginBottom: 8 }}>
+    <div className="chips">
       {['all', ...bases].map((b) => (
         <button key={b} className={`chip ${value === b ? 'on' : ''}`} onClick={() => onPick(b)}>
           {b === 'all' ? 'All' : (BASE_LABEL[b] ?? b)}
@@ -723,23 +752,11 @@ const GarmentPanel = ({ slot, look, setLook }: { slot: GSlot; look: Look; setLoo
   const items = all.filter((i) => base === 'all' || i.base === base);
   return (
     <>
-      {cur && slot === 'outer' && !itemById(cur.id)?.p['cape'] && (
-        <div className="chips" style={{ marginTop: 4 }}>
-          <button className={`chip ${!cur.zip ? 'on' : ''}`} onClick={() => set({ ...cur, zip: false })}>
-            Worn open
-          </button>
-          <button className={`chip ${cur.zip ? 'on' : ''}`} onClick={() => set({ ...cur, zip: true })}>
-            Zipped / buttoned
-          </button>
-        </div>
-      )}
-      {cur && <GarmentOptions g={cur} onChange={set} />}
-      <BodyFilter body={body} all={everything} setAll={setEverything} />
-      <div className="sub-h">
-        {slot === 'dress' ? 'Dresses, jumpsuits & sets (replace top + bottom)' : `Pick one · ${all.length} styles`}
+      <div className="filters">
+        <BodyFilter body={body} all={everything} setAll={setEverything} />
+        <BaseFilter items={all} value={base} onPick={setBase} />
       </div>
-      <BaseFilter items={all} value={base} onPick={setBase} />
-      <div className="grid">
+      <div className="grid hrow">
         <button className={`tile txt none ${cur ? '' : 'on'}`} onClick={() => set(null)}>
           none
         </button>
@@ -751,10 +768,22 @@ const GarmentPanel = ({ slot, look, setLook }: { slot: GSlot; look: Look; setLoo
             sub={it.blurb}
             on={cur?.id === it.id}
             lock={lockCost(it.id)}
-            onClick={() => set({ id: it.id, color: cur?.color ?? START_COLOR[slot], pattern: it.patternable ? (cur?.pattern ?? 'solid') : 'solid', pcolor: cur?.pcolor ?? 16, ...(slot === 'outer' && cur?.zip ? { zip: true } : {}) })}
+            onClick={() => set({ id: it.id, color: cur?.color ?? START_COLOR[slot], pattern: it.patternable ? (cur?.pattern ?? 'solid') : 'solid', pcolor: cur?.pcolor ?? 16, ...(cur?.art && it.patternable ? { art: cur.art } : {}), ...(slot === 'outer' && cur?.zip ? { zip: true } : {}) })}
           />
         ))}
       </div>
+      {slot === 'dress' && <div className="muted" style={{ marginTop: 6 }}>Dresses, jumpsuits and sets replace the top and bottom.</div>}
+      {cur && slot === 'outer' && !itemById(cur.id)?.p['cape'] && (
+        <div className="chips" style={{ marginTop: 10 }}>
+          <button className={`chip ${!cur.zip ? 'on' : ''}`} onClick={() => set({ ...cur, zip: false })}>
+            Worn open
+          </button>
+          <button className={`chip ${cur.zip ? 'on' : ''}`} onClick={() => set({ ...cur, zip: true })}>
+            Zipped / buttoned
+          </button>
+        </div>
+      )}
+      {cur && <GarmentOptions g={cur} onChange={set} />}
     </>
   );
 };
@@ -793,30 +822,32 @@ const AccPanel = ({ look, setLook, focus, setFocus }: { look: Look; setLook: (l:
   const cur = look.acc[focus];
   return (
     <>
-      <div className="sub-h">
-        Wearing · {look.acc.length}/{MAX_ACC} {look.acc.length > 0 && <span className="muted">· tap to recolor, × to remove</span>}
+      <div className="filters">
+        <BodyFilter body={body} all={everything} setAll={setEverything} />
+        <BaseFilter items={all} value={base} onPick={setBase} />
       </div>
-      <div className="chips worn">
-        {look.acc.length === 0 && <span className="muted">Nothing yet — stack as many as you like.</span>}
-        {look.acc.map((a, i) => (
-          <span key={a.id} className={`chip wornchip ${i === focus ? 'on' : ''}`}>
-            <button onClick={() => setFocus(i)}>{itemById(a.id)?.name ?? a.id}</button>
-            <button className="x" aria-label="remove" onClick={() => remove(i)}>
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-      {cur && <GarmentOptions g={cur} onChange={(g) => setLook({ ...look, acc: look.acc.map((x, i) => (i === focus ? g : x)) })} />}
-      <BodyFilter body={body} all={everything} setAll={setEverything} />
-      <BaseFilter items={all} value={base} onPick={setBase} />
-      <div className="grid">
+      <div className="grid hrow">
         {all
           .filter((i) => base === 'all' || i.base === base)
           .map((it) => (
             <Tile key={it.id} id={it.id} label={it.name} sub={it.blurb} lock={lockCost(it.id)} on={look.acc.some((x) => x.id === it.id)} onClick={() => wear(it.id)} />
           ))}
       </div>
+      <div className="sub-h">
+        Wearing · {look.acc.length}/{MAX_ACC}
+      </div>
+      <div className="chips worn">
+        {look.acc.length === 0 && <span className="muted">Nothing yet. Stack as many as you like.</span>}
+        {look.acc.map((a, i) => (
+          <span key={a.id} className={`chip wornchip ${i === focus ? 'on' : ''}`}>
+            <button onClick={() => setFocus(i)}>{itemById(a.id)?.name ?? a.id}</button>
+            <button className="x" aria-label={`Remove ${itemById(a.id)?.name ?? ''}`} onClick={() => remove(i)}>
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+      {cur && <GarmentOptions g={cur} onChange={(g) => setLook({ ...look, acc: look.acc.map((x, i) => (i === focus ? g : x)) })} />}
     </>
   );
 };
@@ -877,8 +908,11 @@ const PointPanel = ({
   );
 };
 
+const ordinal = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? `${n}st` : n % 10 === 2 && n % 100 !== 12 ? `${n}nd` : n % 10 === 3 && n % 100 !== 13 ? `${n}rd` : `${n}th`);
+
 const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet: Wallet; onEdit: () => void; setData: (d: InitResponse) => void }) => {
   const [busy, setBusy] = useState(false);
+  const [joined, setJoined] = useState(data.joined);
   const refresh = async () => {
     setBusy(true);
     try {
@@ -888,90 +922,153 @@ const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet:
       setBusy(false);
     }
   };
+  const join = async () => {
+    setJoined(true);
+    try {
+      const res = await fetch('/api/join', { method: 'POST' });
+      if (!res.ok) throw new Error();
+      toast(`Joined r/${data.subreddit}. Tomorrow's situation will find you.`);
+    } catch {
+      setJoined(false);
+      toast('Could not join right now');
+    }
+  };
   const open = (e: Entry) => navigateTo(`https://www.reddit.com${e.permalink}`);
   const sorted = [...data.runway].sort((a, b) => b.score - a.score);
+  const first = sorted[0];
+  const myRank = data.mine ? sorted.findIndex((e) => e.username === data.username) + 1 : 0;
+  const next = myRank > 0 ? rewardFor(myRank) : 0;
   return (
     <div className="app">
-      <div className="hdr">
-        <div className="hdr-top">
-          <span className="mark">
-            <b>FIT CHECK</b>#{data.info.day} runway
+      <PageHead
+        kicker={data.closed ? 'Runway closed' : 'Open until 00:00 UTC'}
+        title={`Runway · No. ${data.info.day}`}
+        sit={data.info.theme.title}
+        right={
+          <span className="coins">
+            <Coin />
+            {wallet.coins}
           </span>
-          <span className="cost">
-            {data.entries} fits · 🪙 {wallet.coins}
-          </span>
-        </div>
-        <div className="theme">“{data.info.theme.title}”</div>
-        <div className="blurb">
-          {data.closed ? 'This runway is closed.' : 'Upvote your favorites in the comments. Most upvoted fit at 00:00 UTC wins the crown.'}
-        </div>
-      </div>
+        }
+      />
       <div className="scroll">
-        {data.yesterday?.winner && (
-          <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            <img src={data.yesterday.winner.mediaUrl} alt="" style={{ width: 70, border: '2px solid var(--ink)' }} />
-            <div>
-              <div className="mark">👑 YESTERDAY · #{data.yesterday.info.day}</div>
-              <h3>u/{data.yesterday.winner.username}</h3>
-              <div className="blurb">
-                won “{data.yesterday.info.theme.title}” with {data.yesterday.winner.score} upvotes
-              </div>
-            </div>
+        {sorted.length === 0 && (
+          <div className="card">
+            <h3>Empty runway</h3>
+            Nobody has walked yet. First one out sets the bar.
           </div>
         )}
-        {sorted.length === 0 && <div className="card">No fits yet. Be the first on the runway.</div>}
+        {first && (
+          <button className={`fit first ${first.username === data.username ? 'mine' : ''}`} onClick={() => open(first)}>
+            <img src={first.mediaUrl} alt={`u/${first.username}'s fit`} />
+            <span className="rank">1</span>
+            <span className="side">
+              <span>
+                <span className="kick" style={{ color: 'var(--red)' }}>
+                  {data.closed ? 'Winner' : 'Leading'}
+                </span>
+                <span className="who" style={{ display: 'block' }}>
+                  u/{first.username}
+                </span>
+              </span>
+              <span>
+                <span className="ups">▲ {first.score}</span>
+                <span className="muted" style={{ display: 'block', marginTop: 4 }}>
+                  Tap to open and upvote
+                </span>
+              </span>
+            </span>
+          </button>
+        )}
         <div className="runway">
-          {sorted.map((e, i) => (
-            <button key={e.username} className={`fit ${e.username === data.username ? 'mine' : ''} ${i === 0 ? 'crown' : ''}`} onClick={() => open(e)}>
-              <span className="rank">{i === 0 ? '👑 ' : ''}#{i + 1}</span>
-              <img src={e.mediaUrl} alt={`u/${e.username}'s fit`} />
+          {sorted.slice(1).map((e, i) => (
+            <button key={e.username} className={`fit ${e.username === data.username ? 'mine' : ''}`} onClick={() => open(e)}>
+              <img src={e.mediaUrl} alt={`u/${e.username}'s fit`} loading="lazy" />
+              <span className="rank">{i + 2}</span>
               <span className="meta">
-                <span>u/{e.username}</span>
+                <span>{e.username === data.username ? 'you' : `u/${e.username}`}</span>
                 <span>▲ {e.score}</span>
               </span>
             </button>
           ))}
         </div>
-        <p className="note">Tap a fit to open its comment and upvote it.</p>
-        <div className="card payouts">
-          <div className="mark">🪙 WHEN THE RUNWAY CLOSES</div>
+        {data.yesterday?.winner && (
+          <div className="card ywin" style={{ marginTop: 12 }}>
+            <img src={data.yesterday.winner.mediaUrl} alt="" />
+            <div>
+              <div className="kick" style={{ color: 'var(--dim)' }}>
+                Yesterday · No. {data.yesterday.info.day}
+              </div>
+              <h3>u/{data.yesterday.winner.username}</h3>
+              won “{data.yesterday.info.theme.title}” with {data.yesterday.winner.score} upvotes
+            </div>
+          </div>
+        )}
+        <div className="card payouts" style={{ marginTop: 12 }}>
+          <div className="kick" style={{ color: 'var(--dim)' }}>
+            When the runway closes
+          </div>
           <div className="pay-row">
             {REWARD_TABLE.map(([k, v]) => (
               <span key={k}>
-                <b>{v}</b> {k}
+                <b>{v}</b>
+                {k}
               </span>
             ))}
           </div>
-          <div className="blurb">Spend coins on locked pieces and animals. Make a print: you earn 🪙 5 each time someone posts a fit wearing it.</div>
+          <div className="muted">Coins unlock new pieces and characters. Make a print and earn 5 each time someone posts a fit wearing it.</div>
         </div>
+        <p className="note">
+          {data.me.streak > 1 ? `${data.me.streak}-day streak · ` : ''}
+          {data.me.wins > 0 ? `${data.me.wins} crown${data.me.wins > 1 ? 's' : ''} · ` : ''}new situation daily at 00:05 UTC
+        </p>
       </div>
-      <div className="foot">
-        <div className="row">
-          <button className="ghost" onClick={refresh} disabled={busy}>
-            {busy ? '…' : '↻ Refresh'}
-          </button>
-          {!data.mine && !data.closed && (
-            <button className="go alt" style={{ flex: 2 }} onClick={onEdit}>
-              Style my fit
+      <div className="mebar">
+        {data.avatar && <img className="ava" src={data.avatar} alt="" />}
+        {data.mine ? (
+          <>
+            <div className="me">
+              <b>
+                {myRank > 0 ? `#${myRank}` : 'Posted'} · ▲ {data.mine.score}
+              </b>
+              {data.closed ? 'Final' : next > 0 ? `Pays ${next} coins if it holds` : 'Your fit is on the runway'}
+            </div>
+            {!joined && data.subreddit ? (
+              <button className="ghost" onClick={join}>
+                Join
+              </button>
+            ) : (
+              <button className="ghost" onClick={refresh} disabled={busy} aria-label="Refresh">
+                {busy ? '…' : '↻'}
+              </button>
+            )}
+            <button className="go" onClick={() => open(data.mine!)}>
+              My fit
             </button>
-          )}
-          {data.mine && (
-            <button className="go" style={{ flex: 2 }} onClick={() => open(data.mine!)}>
-              My fit · ▲ {data.mine.score}
+          </>
+        ) : (
+          <>
+            <div className="me">
+              <b>{data.entries} fits</b>
+              {data.closed ? 'This one is over' : 'You have not walked yet'}
+            </div>
+            <button className="ghost" onClick={refresh} disabled={busy} aria-label="Refresh">
+              {busy ? '…' : '↻'}
             </button>
-          )}
-        </div>
-        <div className="note">
-          {data.me.streak > 1 ? `🔥 ${data.me.streak}-day streak · ` : ''}
-          {data.me.wins > 0 ? `👑 ${data.me.wins} crowns · ` : ''}new theme daily at 00:05 UTC
-        </div>
+            {!data.closed && (
+              <button className="go" onClick={onEdit}>
+                Style my fit
+              </button>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
 };
 
 // ---- Character: human or an unlockable animal ----
-const CharacterPanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => void }) => {
+const CharacterPanel = ({ look, setLook, setBody }: { look: Look; setLook: (l: Look) => void; setBody: (b: Body) => void }) => {
   const cur = look.species ?? 'human';
   const pick = (id: Species) => {
     if (id === cur) return;
@@ -983,22 +1080,27 @@ const CharacterPanel = ({ look, setLook }: { look: Look; setLook: (l: Look) => v
   const owned = ownedSet();
   return (
     <>
-      <div className="sub-h">Who walks the runway today? · try any, unlock to post</div>
-      <div className="grid">
-        {SPECIES.map((sp) => {
+      <div className="sub-h">Who walks today? Try anyone, unlock to post</div>
+      <div className="grid who">
+        {SPECIES.map((sp, i) => {
           const lock = sp.cost > 0 && !owned.has(speciesKey(sp.id)) ? sp.cost : 0;
+          const pic = speciesPic(i);
           return (
-            <button key={sp.id} className={`tile txt species ${cur === sp.id ? 'on' : ''} ${lock ? 'locked' : ''}`} onClick={() => pick(sp.id)}>
-              {lock ? <span className="lk">🔒{lock}</span> : null}
-              <span className="sp-dot" style={{ background: sp.furs[0] ?? SKINS[1] }} />
+            <button key={sp.id} className={`tile species ${cur === sp.id ? 'on' : ''} ${lock ? 'locked' : ''}`} onClick={() => pick(sp.id)}>
+              <span className="sp-pic" style={pic ?? { background: sp.furs[0] ?? SKINS[1] }} />
+              {lock ? (
+                <span className="lk">
+                  <LockIc />
+                  {lock}
+                </span>
+              ) : null}
               <span className="nm2">{sp.name}</span>
             </button>
           );
         })}
       </div>
-      <p className="note" style={{ textAlign: 'left' }}>
-        Girl / Guy (top left) sets the body shape for every character. Animals keep all clothes, hats and stickers.
-      </p>
+      <div className="sub-h">Body shape</div>
+      <BodySwitch body={look.body ?? 'f'} setBody={setBody} />
     </>
   );
 };
@@ -1078,7 +1180,7 @@ const MakePanel = () => {
       setMine((m) => [d.art, ...m]);
       void loadArts(true);
       setName('');
-      toast('Published! Everyone can wear it now. You earn 🪙 5 each time someone posts a fit in it.');
+      toast('Published! Everyone can wear it now. You earn 5 coins each time someone posts a fit in it.');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not publish');
     } finally {
@@ -1141,20 +1243,71 @@ const MakePanel = () => {
   );
 };
 
-// ---- once-a-day payout card ----
-const ordinal = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? `${n}st` : n % 10 === 2 && n % 100 !== 12 ? `${n}nd` : n % 10 === 3 && n % 100 !== 13 ? `${n}rd` : `${n}th`);
-const RewardPop = ({ wallet, onClose }: { wallet: Wallet; onClose: () => void }) => {
+// ---- once-a-day results: rank, payout, what it buys ----
+const Results = ({ wallet, onClose, canStyle }: { wallet: Wallet; onClose: (next?: View) => void; canStyle: boolean }) => {
   const r = wallet.lastReward!;
+  const owned = new Set(wallet.owned);
+  const goal = SPECIES.filter((sp) => sp.cost > 0 && !owned.has(speciesKey(sp.id))).sort((a, b) => a.cost - b.cost)[0];
+  const lockedItems = ITEMS.filter((it) => !isStarter(it.id) && !owned.has(it.id) && iconStyle(it.id));
+  const affordable = lockedItems.filter((it) => unlockCost(it) <= wallet.coins).sort((a, b) => unlockCost(b) - unlockCost(a));
+  const shelf = (affordable.length >= 3 ? affordable : [...lockedItems].sort((a, b) => unlockCost(a) - unlockCost(b))).slice(0, 3);
   return (
-    <div className="pop" onClick={onClose}>
-      <div className="pop-card" onClick={(e) => e.stopPropagation()}>
-        <div className="mark">FIT CHECK #{r.day} · RUNWAY CLOSED</div>
-        <div className="pop-rank">{r.rank <= 3 ? ['👑', '🥈', '🥉'][r.rank - 1] : '✦'} {ordinal(r.rank)} of {r.of}</div>
-        <div className="pop-coins">+🪙 {r.coins}</div>
-        <div className="blurb">You now have 🪙 {wallet.coins}. Spend it on locked pieces or a new character.</div>
-        <button className="go" onClick={onClose}>
-          Nice
-        </button>
+    <div className="res" role="dialog" aria-label="Yesterday's result">
+      <div className="res-in">
+        <div className="closed">Fit Check No. {r.day} · Runway closed</div>
+        <div className="place">
+          <div className="n">{ordinal(r.rank)}</div>
+          <div className="of">
+            <b>of {r.of} fits</b>
+            {r.rank === 1 ? 'You took the crown.' : r.rank <= 3 ? 'On the podium.' : r.rank <= 10 ? 'Top ten.' : 'You walked. That counts.'}
+          </div>
+        </div>
+        <div className="earn">
+          <div className="kick">You earned</div>
+          <div className="amt">+{r.coins}</div>
+          <div className="sub2">
+            You now have <Coin /> {wallet.coins}
+          </div>
+        </div>
+        {goal && (
+          <div className="goal">
+            <div className="gr">
+              <span>{wallet.coins >= goal.cost ? `You can unlock ${goal.name} now` : `Next character: ${goal.name}`}</span>
+              <span>
+                {Math.min(wallet.coins, goal.cost)} / {goal.cost}
+              </span>
+            </div>
+            <div className="bar">
+              <i style={{ width: `${Math.min(100, (wallet.coins / goal.cost) * 100)}%` }} />
+            </div>
+          </div>
+        )}
+        {shelf.length > 0 && (
+          <div className="shelf">
+            <div className="kick">{affordable.length >= 3 ? 'You can afford' : 'Closest to unlock'}</div>
+            <div className="shelfrow">
+              {shelf.map((it) => (
+                <div key={it.id} className="sh">
+                  <span className="ic" style={iconStyle(it.id) ?? {}} />
+                  <div>
+                    {it.name}
+                    <span>
+                      <Coin /> {unlockCost(it)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="acts">
+          <button className="ghost" onClick={() => onClose('runway')}>
+            Runway
+          </button>
+          <button className="go" onClick={() => onClose(canStyle ? 'edit' : undefined)}>
+            {canStyle ? 'Today’s situation' : 'Nice'}
+          </button>
+        </div>
       </div>
     </div>
   );

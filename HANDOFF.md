@@ -111,3 +111,15 @@ Redis keys: `fc:{day}:entries|scores|refreshed|winner|lock`, `fc:user:{u}`, `fc:
 - API: `POST /api/unlock {kind:'item'|'species', id}`, `POST /api/reward-seen`, `GET /api/arts`, `POST /api/art {name, px}`. `/api/init` now returns `wallet` and `arts`.
 - UI (`game.tsx`): new tabs *Character* and *Prints ✎* (12 tabs, 6×2 grid), 🔒 cost badges on tiles, try-on bar with one-tap unlock on the stage, coin chip in the header, payout card, payout table on the runway.
 - Verified with the local harness: post → bots + votes → shift a day → payout card (1st of 9, +300) → unlock Cat (400 → 280) → publish a print → wear it → post → another user posts in it → maker +5 (285).
+
+
+## 7. Magazine redesign + Reddit-native extras (2026-12-08)
+- **Look**: `index.css` was rewritten. Typefaces are bundled in `public/fonts` (Anton, Archivo variable, Instrument Serif italic; SIL OFL): no external font requests. One accent color (`--red`). The old beige/typewriter/hard-border styling is gone.
+- **Editor layout** (`game.tsx`): the stage fills the top; `.topbar` (situation chip + coins), `.tools` (4 groups: `GROUPS`), `.trybar` (locked try-ons) float over it; `.sheet` holds a `.rail` of that group's tabs and the panel. Garment/accessory panels are now one horizontal row of tiles (`.grid.hrow`) with filters above and color/pattern below. Girl/Guy moved into the Character panel. Overlays on the stage must `stopPropagation` on pointerdown or the stage captures the pointer.
+- **Character thumbnails**: `public/species.webp`, one 180×200 cell per entry in `SPECIES` order (`SPECIES_SPRITE` in game.tsx). When characters are added, re-render it (snapshot each default look, crop `60,70,480,533` → 180×200) and bump `SPECIES_SPRITE`; entries past the sprite fall back to a color tile.
+- **Runway / Results / Confirm** were rebuilt (`Runway`, `Results`, `PageHead`). `Results` replaces the old popup.
+- **Feed card** (`splash.tsx`): magazine cover. The fit image is shown twice: a blurred, zoomed copy fills the card with the fit's own backdrop color, and the sharp copy is masked and clipped above its caption band.
+- **Snapshot caption** in `doll.ts` uses the new fonts (falls back to Georgia/Impact if they have not loaded).
+- **Server**: `ensureThread(day, postId)` creates and pins the runway comment (`fc:{day}:thread`); `submitFit` replies to it (falls back to the post). `syncFlair` sets crowns + streak flair on every post. `/api/init` adds `avatar`, `subreddit`, `joined`; `POST /api/join` subscribes (`SUBSCRIBE_TO_SUBREDDIT` was added to `devvit.json` asUser). `/api/splash` adds `closed`, `topName`, `topScore`, `winnerScore`.
+- **Not done**: Devvit Journeys (needs the app to be allowlisted; playtest builds are rejected by the API). Print moderation (report/remove).
+- **Must be checked on real Reddit** (`npm run dev`): the pinned thread + reply as user, flair, subscribe, bundled fonts under the webview CSP. Only the local harness was run.

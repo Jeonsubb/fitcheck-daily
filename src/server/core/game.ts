@@ -45,6 +45,8 @@ export const keys = {
   artsNew: 'fc:arts:new',
   artsBy: (u: string) => `fc:arts:by:${u}`,
   artCount: (d: number) => `fc:${d}:artcount`,
+  /** the app's pinned "runway" comment on a day's post: every fit is a reply to it */
+  thread: (d: number) => `fc:${d}:thread`,
 };
 const k = keys;
 
@@ -157,12 +159,15 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
 
   try {
     const asset = await media.upload({ url: image, type: 'image' });
+    // Fits go up as replies to the app's pinned runway comment (Devvit rules: no app-driven
+    // top-level comment spam). Falls back to the post itself if the thread can't be made.
+    const target = (await ensureThread(day, postId)) ?? postId;
     const caption = `My fit for “${info.theme.title}” · Fit Check #${day}`;
     let postedAs: 'user' | 'app' = 'user';
     let comment;
     try {
       comment = await reddit.submitComment({
-        id: postId,
+        id: target as `t3_${string}`,
         richtext: new RichTextBuilder()
           .paragraph((p) => p.text({ text: caption }))
           .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
@@ -173,7 +178,7 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
       console.log('user comment failed, falling back to app', e);
       postedAs = 'app';
       comment = await reddit.submitComment({
-        id: postId,
+        id: target as `t3_${string}`,
         richtext: new RichTextBuilder()
           .paragraph((p) => p.text({ text: `u/${user}’s fit for “${info.theme.title}” · upvote to vote` }))
           .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
@@ -189,6 +194,7 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
     await redis.zAdd(k.scores(day), { member: user, score: 1 });
     await bumpStreak(day, user);
     await payRoyalties(day, user, look);
+    await syncFlair(user);
     return { ok: true, entry: toEntry(user, stored, 1), postedAs };
   } catch (e) {
     console.error('submit failed', e);
@@ -241,7 +247,7 @@ export const resolveDay = async (day: number): Promise<Entry | null> => {
     const sub = context.subredditName;
     if (sub) {
       try {
-        await reddit.setUserFlair({ subredditName: sub, username: winner.username, text: `👑 Fit Check #${day} winner` });
+        await reddit.setUserFlair({ subredditName: sub, username: winner.username, text: flairText(await readMe(winner.username)) });
       } catch (e) {
         console.log('flair skipped', e);
       }
@@ -250,7 +256,7 @@ export const resolveDay = async (day: number): Promise<Entry | null> => {
     if (postId) {
       try {
         await reddit.submitComment({
-          id: postId as `t3_${string}`,
+          id: ((await redis.get(k.thread(day))) ?? postId) as `t3_${string}`,
           text: `👑 **Runway closed.** u/${winner.username} wins Fit Check #${day} (“${dayInfo(day).theme.title}”) with ${winner.score} upvotes. New theme is up on the subreddit!`,
         });
       } catch (e) {
@@ -399,3 +405,52 @@ export const readArts = async (user: string | null) => {
 
 /** prints worn by the fits on a runway, so the client can draw them */
 export const readArtsById = async (ids: string[]) => loadArts([...new Set(ids)].slice(0, 40));
+
+// ---------------- Reddit-native extras: pinned runway thread, flair, join ----------------
+
+export const THREAD_TEXT = (day: number, title: string) =>
+  `**The runway for Fit Check #${day}: “${title}”**\n\nEvery fit is a reply to this comment. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks gets paid.`;
+
+/** The app's pinned comment that all fits reply to. Created with the post, or lazily on the first fit. */
+export const ensureThread = async (day: number, postId: string): Promise<string | null> => {
+  const existing = await redis.get(k.thread(day));
+  if (existing) return existing;
+  try {
+    const c = await reddit.submitComment({ id: postId as `t3_${string}`, text: THREAD_TEXT(day, dayInfo(day).theme.title) });
+    await redis.set(k.thread(day), c.id);
+    try {
+      await c.distinguish(true);
+    } catch (e) {
+      console.log('could not pin the runway thread', e);
+    }
+    return c.id;
+  } catch (e) {
+    console.log('runway thread skipped', e);
+    return null;
+  }
+};
+
+export const flairText = (me: { streak: number; wins: number }) =>
+  [me.wins > 0 ? `👑 ${me.wins}` : '', me.streak > 1 ? `🔥 ${me.streak}-day streak` : ''].filter(Boolean).join(' · ') || 'On the runway';
+
+/** user flair = crowns + current streak, refreshed whenever the player posts */
+const syncFlair = async (user: string) => {
+  const sub = context.subredditName;
+  if (!sub) return;
+  try {
+    await reddit.setUserFlair({ subredditName: sub, username: user, text: flairText(await readMe(user)) });
+  } catch (e) {
+    console.log('flair skipped', e);
+  }
+};
+
+export const readProfile = async (user: string | null) => {
+  if (!user) return { avatar: null, joined: false };
+  const avatar = await reddit.getSnoovatarUrl(user).then((u) => u ?? null, () => null);
+  return { avatar, joined: (await redis.hGet(k.user(user), 'joined')) === '1' };
+};
+
+export const joinSubreddit = async (user: string) => {
+  await reddit.subscribeToCurrentSubreddit();
+  await redis.hSet(k.user(user), { joined: '1' });
+};

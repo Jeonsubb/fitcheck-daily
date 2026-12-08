@@ -39,5 +39,5 @@ app.post('/ctl', async (c) => {
   return c.json({ ok: true });
 });
 app.use('/*', serveStatic({ root: './dist/client' }));
-serve({ fetch: app.fetch, port: 5199 });
+serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 5199) });
 console.log('up');

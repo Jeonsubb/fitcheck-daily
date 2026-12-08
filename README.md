@@ -25,6 +25,21 @@ Players dress a chibi 3D avatar for the situation, pick how today is going for t
 The avatar is a chibi (about 2.3 heads tall), toon-shaded figure with ink outlines and an idle bounce, built with three.js. The head has 8 expressions. All 300 garments are generated from catalog parameters (fit, length, sleeve, neckline, leg shape…), so there are no hand-modelled meshes, and adding an item takes one data row. See [ASSETS.md](ASSETS.md).
 
 
+
+## What a session looks like
+1. **Feed card = a magazine cover.** Whoever is leading (or yesterday's winner) is the cover star under a big FIT CHECK masthead; today's situation is the cover line; two numbers (fits, time left); one button.
+2. **Dressing room.** The character fills the top of the screen. Four tools on the left (Who, Face, Wear, Stick) each open a short row of tabs in the bottom sheet; clothes are one swipeable row with colors right under it. No tutorial screens: the situation chip is open on arrival and folds on first touch.
+3. **Runway.** The leader gets a wide card, everyone else a two-column grid, your own fit is outlined. A bottom bar always shows your rank and what it pays.
+4. **Results (once a day).** Rank, coins earned, progress to the next character, three things you can afford, then straight into today's situation.
+
+## Built on Reddit, not next to it
+- **One pinned runway thread per post.** The app pins a single comment and every fit is a *reply* to it, posted from the player's own account. Upvotes on those replies are the votes. Nothing the app does adds top-level comment noise.
+- **Flair is the scoreboard.** Posting sets the player's flair to their crowns and current streak (`👑 2 · 🔥 5-day streak`).
+- **Avatars.** The player's own Reddit avatar sits next to their rank.
+- **Join from the result.** After posting, one tap subscribes to the subreddit so tomorrow's situation shows up in the feed.
+- **Scheduler.** 00:05 UTC: close yesterday, pay the whole runway, crown the winner, post today's cover.
+- **User content.** Fits (comments), prints (pixel art anyone can wear), and the upvotes that decide everything.
+
 ## Coins, animals and community prints
 - **Coins.** When a runway closes, every fit on it gets paid by final rank: 1st 300, 2nd 200, 3rd 150, 4th–10th 80, everyone else who posted 30. New players start with 100. A card shows yesterday's payout once.
 - **Unlocks.** The cheaper half of each rack (25 per category) is free. Everything else costs 3× its catalog price. Try-ons are always free; a locked piece only has to be unlocked to post. The server re-checks ownership on submit.

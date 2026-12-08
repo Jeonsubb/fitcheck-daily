@@ -2063,7 +2063,7 @@ export const createDoll = (host: HTMLElement): Doll => {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(renderer.domElement, 0, 0, W * SS, H * SS, 0, 0, W, H);
-    g.fillStyle = '#2b211c';
+    g.fillStyle = '#141414';
     g.fillRect(0, H, W, 160);
     g.fillStyle = '#f4efe6';
     const words = cap.title.split(' ');
@@ -2073,12 +2073,16 @@ export const createDoll = (host: HTMLElement): Doll => {
       if (!line2 && (line1 + ' ' + w).length < 30) line1 = (line1 + ' ' + w).trim();
       else line2 = (line2 + ' ' + w).trim();
     }
-    g.font = 'italic 30px Georgia, serif';
+    g.font = 'italic 34px "Instrument Serif", Georgia, serif';
     g.fillText(line1, 32, H + 48);
     if (line2) g.fillText(line2.length > 34 ? line2.slice(0, 33) + '…' : line2, 32, H + 84);
-    g.fillStyle = '#f4c542';
-    g.font = 'bold 22px "Courier New", monospace';
-    g.fillText(`FIT CHECK #${cap.day} · u/${cap.user}`, 32, H + 128);
+    g.fillStyle = '#ff4a1c';
+    g.font = '24px "Anton", Impact, sans-serif';
+    g.fillText(`FIT CHECK NO. ${cap.day}`, 32, H + 130);
+    const markW = g.measureText(`FIT CHECK NO. ${cap.day}`).width;
+    g.fillStyle = '#b9b2a6';
+    g.font = '600 19px "Archivo", system-ui, sans-serif';
+    g.fillText(`u/${cap.user}`, 32 + markW + 14, H + 129);
     turntable.rotation.y = keepYaw;
     renderer.setPixelRatio(prev);
     resize();
