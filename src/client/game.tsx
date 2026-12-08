@@ -330,6 +330,9 @@ const Editor = ({
   const [, rerender] = useState(0);
   const locked = lockedIn(look, wallet.owned);
   const lockedCount = locked.items.length + (locked.species ? 1 : 0);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const dollRef = useRef<Doll | null>(null);
+  const dragRef = useRef<{ x: number; y: number; yaw: number; moved: boolean; sticker: number } | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   // prints worn in the draft or browsed later: once they load, redraw the doll
   useEffect(() => {
@@ -365,9 +368,6 @@ const Editor = ({
   const [accFocus, setAccFocus] = useState(0);
   const [stickerFocus, setStickerFocus] = useState<number | null>(null);
   const [placing, setPlacing] = useState<StickerId | null>(null);
-  const hostRef = useRef<HTMLDivElement>(null);
-  const dollRef = useRef<Doll | null>(null);
-  const dragRef = useRef<{ x: number; y: number; yaw: number; moved: boolean; sticker: number } | null>(null);
   const checks = checkRules(look, data.info.theme);
   const ready = checks.every((c) => c.ok) && lockedCount === 0;
   const firstFail = checks.find((c) => !c.ok);
