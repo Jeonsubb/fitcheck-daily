@@ -1,6 +1,7 @@
 import { context, redis, reddit } from '@devvit/web/server';
+import type { Issue } from '../../shared/api';
 import { dayInfo, todayNumber } from './day';
-import { bare, ensureThread, keys } from './game';
+import { bare, ensureThread, keys, readWinner } from './game';
 
 export const createDailyPost = async (
   day: number = todayNumber(),
@@ -46,4 +47,43 @@ export const todayLink = async (): Promise<{
     console.log('todayLink lookup failed', e);
   }
   return { url: `https://www.reddit.com/r/${sub}/`, title: '', kind: 'sub' };
+};
+
+/** The "Back issues" shelf: up to 10 past days that this subreddit posted, newest first.
+ *  Only days with a recorded post (`fc:posted:{day}`) are listed, so days before the app was
+ *  installed simply don't appear. One read per day, three for days that have a post. */
+export const readIssues = async (exclude: number): Promise<Issue[]> => {
+  const sub = context.subredditName;
+  if (!sub) return [];
+  const today = todayNumber();
+  const days: number[] = [];
+  for (let d = today - 1; d >= Math.max(1, today - 10); d--)
+    if (d !== exclude) days.push(d);
+  const rows = await Promise.all(
+    days.map(async (day): Promise<Issue | null> => {
+      try {
+        const id = await redis.get(keys.posted(day));
+        if (!id) return null;
+        const [w, entries] = await Promise.all([
+          readWinner(day),
+          redis.hLen(keys.entries(day)),
+        ]);
+        const info = dayInfo(day);
+        return {
+          day,
+          title: info.theme.title,
+          tint: info.theme.tint,
+          date: info.dateLabel.replace(/, \d{4}$/, ''),
+          url: `https://www.reddit.com/r/${sub}/comments/${id.replace(/^t3_/, '')}/`,
+          winner: w
+            ? { name: w.username, score: w.score, image: w.mediaUrl }
+            : null,
+          entries,
+        };
+      } catch {
+        return null;
+      }
+    })
+  );
+  return rows.filter((x): x is Issue => x !== null);
 };

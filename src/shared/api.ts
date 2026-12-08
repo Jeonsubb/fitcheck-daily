@@ -129,3 +129,15 @@ export type ErrorResponse = { status: 'error'; message: string };
  * wraps. Long quotes stay breakable, or they overflow a 390px screen. */
 export const keepQuotes = (t: string) =>
   t.replace(/“[^”]*”/g, (m) => (m.length > 20 ? m : m.replace(/ /g, '\u00a0')));
+
+/** a past day on the "Back issues" shelf */
+export type Issue = {
+  day: number;
+  title: string;
+  tint: string;
+  date: string;
+  url: string;
+  winner: { name: string; score: number; image: string } | null;
+  entries: number;
+};
+export type IssuesResponse = { type: 'issues'; issues: Issue[] };

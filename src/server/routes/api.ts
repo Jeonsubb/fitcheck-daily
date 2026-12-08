@@ -24,7 +24,7 @@ import {
   readArtsById,
   keys,
 } from '../core/game';
-import { todayLink } from '../core/post';
+import { readIssues, todayLink } from '../core/post';
 import { dayInfo, todayNumber } from '../core/day';
 import { artsIn, validateWardrobe } from '../../shared/wardrobe';
 import type {
@@ -38,6 +38,7 @@ import type {
   BuyResponse,
   ArtsResponse,
   ArtCreateResponse,
+  IssuesResponse,
 } from '../../shared/api';
 
 export const api = new Hono();
@@ -167,6 +168,19 @@ api.post('/start', async (c) => {
   } catch (e) {
     console.error('start', e);
     return c.json<ErrorResponse>(fail('Could not start'), 500);
+  }
+});
+
+// past days for the "Back issues" shelf; never fails the page
+api.get('/issues', async (c) => {
+  try {
+    return c.json<IssuesResponse>({
+      type: 'issues',
+      issues: await readIssues(dayForCurrentPost()),
+    });
+  } catch (e) {
+    console.error('issues', e);
+    return c.json<IssuesResponse>({ type: 'issues', issues: [] });
   }
 });
 

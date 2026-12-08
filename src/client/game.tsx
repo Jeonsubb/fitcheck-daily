@@ -77,6 +77,8 @@ import {
   type SubmitResponse,
   type ArtsResponse,
   type ArtCreateResponse,
+  type Issue,
+  type IssuesResponse,
 } from '../shared/api';
 import { createDoll, type Doll } from './three/doll';
 import { applyTint } from './tint';
@@ -612,6 +614,7 @@ const Intro = ({
         <p className="note">
           One round per day. The clock keeps running if you leave.
         </p>
+        <BackIssues />
       </div>
       <div className="foot">
         <div className="row">
@@ -1192,6 +1195,56 @@ const CharPanel = ({
         })}
       </div>
     </>
+  );
+};
+
+// "Back issues": past days in this subreddit, newest first. Each opens that day's post, where the
+// closed-post flow shows the results, a link to today and an unranked practice round.
+const BackIssues = () => {
+  const [issues, setIssues] = useState<Issue[]>([]);
+  useEffect(() => {
+    fetch('/api/issues')
+      .then((r) => (r.ok ? (r.json() as Promise<IssuesResponse>) : null))
+      .then((d) => d && setIssues(d.issues))
+      .catch(() => undefined);
+  }, []);
+  if (!issues.length) return null;
+  return (
+    <section className="issues" aria-label="Back issues">
+      <div className="issues-h">Back issues</div>
+      <div className="issues-row">
+        {issues.map((it) => (
+          <button
+            key={it.day}
+            className="issue-card"
+            style={{ background: it.tint }}
+            onClick={() => navigateTo(it.url)}
+          >
+            <span className="issue-no">
+              No. {it.day} · {it.date}
+            </span>
+            {it.winner ? (
+              <img
+                src={it.winner.image}
+                alt={`u/${it.winner.name}'s winning fit`}
+              />
+            ) : (
+              <span className="issue-empty">
+                {it.entries > 0
+                  ? `${it.entries} fits · results soon`
+                  : 'No fits'}
+              </span>
+            )}
+            <span className="issue-title">{it.title.replace(/[“”]/g, '')}</span>
+            {it.winner && (
+              <span className="issue-win">
+                👑 u/{it.winner.name} ▲ {it.winner.score}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 };
 
@@ -1888,6 +1941,7 @@ const Runway = ({
             )}
         </div>
         <p className="note">Tap a fit to spin it in 3D and upvote it.</p>
+        <BackIssues />
       </div>
       <div className="foot">
         <div className="row">
