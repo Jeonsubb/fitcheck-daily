@@ -20,7 +20,9 @@ Every day brings one situation with a twist. You get 180 seconds to dress a chib
 </table>
 
 > _“I'm just grabbing my hoodie back” after a breakup._
+>
 > _First trip with your girlfriend. She booked the campsite. It's inside an active volcano._
+>
 > _2 AM. Your ex just texted “u up?”_
 
 ## How a day goes
