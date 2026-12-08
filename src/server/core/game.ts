@@ -30,6 +30,8 @@ export const keys = {
   posted: (d: number) => `fc:posted:${d}`,
   draft: (u: string) => `fc:draft:${u}`,
   start: (d: number) => `fc:${d}:start`,
+  /** fit comment id -> `${day}:${username}`, so a deleted comment can be found again */
+  fitByComment: 'fc:fit-by-comment',
   /** hash: coins, welcomed, lastReward (JSON) */
   wallet: (u: string) => `fc:wallet:${u}`,
   /** hash: animal id → '1' */
@@ -127,6 +129,7 @@ export const refreshScores = async (day: number, force = false) => {
         try {
           const c = await reddit.getCommentById(s.commentId as `t1_${string}`);
           if (c.removed || c.spam) {
+            await forgetFit(s.commentId);
             await redis.zRem(k.scores(day), [user]);
             return;
           }
@@ -137,6 +140,23 @@ export const refreshScores = async (day: number, force = false) => {
       })
     );
   }
+};
+
+/** A player deleted their fit comment (or it was removed): take it off the runway and forget
+ *  it. Devvit Rules ask apps to respect deletions; coins already paid out stay paid. */
+export const forgetFit = async (commentId: string) => {
+  const ref = await redis.hGet(k.fitByComment, commentId);
+  if (!ref) return false;
+  const cut = ref.indexOf(':');
+  const day = Number(ref.slice(0, cut));
+  const user = ref.slice(cut + 1);
+  const s = parse(await redis.hGet(k.entries(day), user));
+  if (s && s.commentId === commentId) {
+    await redis.zRem(k.scores(day), [user]);
+    await redis.hDel(k.entries(day), [user]);
+  }
+  await redis.hDel(k.fitByComment, [commentId]);
+  return true;
 };
 
 export const readRunway = async (
@@ -211,31 +231,30 @@ export const submitFit = async (
 
   try {
     const asset = await media.upload({ url: image, type: 'image' });
-    const caption = `My fit for “${bare(info.theme.title)}” · styled in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} · Fit Check #${day}`;
+    // The caption always names the player: until an app version is approved, Reddit posts
+    // runAs:'USER' comments from the app account for everyone except the app owner, so a
+    // caption without the name would make every fit look like the app's.
+    const caption = `Fit Check #${day} · “${bare(info.theme.title)}” · styled by u/${user} in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    const body = () =>
+      new RichTextBuilder()
+        .paragraph((p) => p.text({ text: caption }))
+        .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title });
     let postedAs: 'user' | 'app' = 'user';
     let comment;
     try {
       comment = await reddit.submitComment({
         id: postId,
-        richtext: new RichTextBuilder()
-          .paragraph((p) => p.text({ text: caption }))
-          .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
+        richtext: body(),
         runAs: 'USER',
       });
+      if ((comment.authorName ?? user).toLowerCase() !== user.toLowerCase())
+        postedAs = 'app';
     } catch (e) {
-      // Fall back to an app comment that credits the player, so the fit can still be voted on.
+      // Fall back to an app comment (same text, it already credits the player) so the fit can
+      // still be voted on.
       console.log('user comment failed, falling back to app', e);
       postedAs = 'app';
-      comment = await reddit.submitComment({
-        id: postId,
-        richtext: new RichTextBuilder()
-          .paragraph((p) =>
-            p.text({
-              text: `u/${user}’s fit for “${bare(info.theme.title)}” · upvote to vote`,
-            })
-          )
-          .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
-      });
+      comment = await reddit.submitComment({ id: postId, richtext: body() });
     }
     const stored: Stored = {
       mediaUrl: asset.mediaUrl,
@@ -245,6 +264,7 @@ export const submitFit = async (
       secs,
     };
     await redis.hSet(k.entries(day), { [user]: JSON.stringify(stored) });
+    await redis.hSet(k.fitByComment, { [comment.id]: `${day}:${user}` });
     await redis.zAdd(k.scores(day), { member: user, score: 1 });
     await bumpStreak(day, user);
     return { ok: true, entry: toEntry(user, stored, 1), postedAs };
@@ -410,12 +430,16 @@ export const buySpecies = async (
   if (w.owned.includes(sp.id)) return { ok: true, wallet: w };
   if (w.coins < sp.cost)
     return { ok: false, message: `You need ${sp.cost - w.coins} more coins.` };
-  // take the coins first; give them back if the balance went negative (double tap on two devices)
+  // Claim the animal first, so two taps at once (or two devices) can only ever pay once for it…
+  if (!(await redis.hSetNX(k.owned(user), sp.id, String(Date.now()))))
+    return { ok: true, wallet: await readWallet(user) };
+  // …then spend, and undo both if the balance went negative (two different animals bought at
+  // once can't overspend)
   const left = await redis.hIncrBy(k.wallet(user), 'coins', -sp.cost);
   if (left < 0) {
     await redis.hIncrBy(k.wallet(user), 'coins', sp.cost);
+    await redis.hDel(k.owned(user), [sp.id]);
     return { ok: false, message: 'Not enough coins.' };
   }
-  await redis.hSet(k.owned(user), { [sp.id]: '1' });
   return { ok: true, wallet: await readWallet(user) };
 };

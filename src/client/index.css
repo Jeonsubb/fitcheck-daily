@@ -73,6 +73,8 @@ button {
   font-size: 20px;
   line-height: 1.15;
   margin: 4px 0 2px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .blurb {
   font-size: 13px;

@@ -84,6 +84,7 @@ export type SplashResponse = {
 
 export type ErrorResponse = { status: 'error'; message: string };
 
-/** keep a quoted phrase like “u up?” on one line when the title wraps */
+/** keep a short quoted phrase like “Third Wheel” on one line when the title
+ * wraps. Long quotes stay breakable, or they overflow a 390px screen. */
 export const keepQuotes = (t: string) =>
-  t.replace(/“[^”]*”/g, (m) => m.replace(/ /g, '\u00a0'));
+  t.replace(/“[^”]*”/g, (m) => (m.length > 20 ? m : m.replace(/ /g, '\u00a0')));

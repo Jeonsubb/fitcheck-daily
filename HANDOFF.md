@@ -175,3 +175,14 @@ Redis keys: `fc:{day}:entries|scores|refreshed|winner|lock`, `fc:user:{u}`, `fc:
 - **Coin rules moved to `src/shared/economy.ts`** (no JSON imports) and re-exported from `wardrobe.ts`; `src/shared/economy.test.ts` runs with `npm run test:unit` (node type stripping). Test files are excluded from tsconfig and eslint, like the GitHub build did.
 - Devvit packages at 0.15.7 (the dependabot bump that was merged on GitHub).
 - **Repository**: v20 now lives on `main` of github.com/Jeonsubb/fitcheck-daily as one commit on top of the parallel build's history (so its work stays recoverable with git). That build's features not in v20 (magazine UI, item unlocks, community prints, pinned comment, flair + streak, Join, avatar) are only in the history.
+
+## v20d: real-Reddit regressions fixed
+
+Four bugs found in real-Reddit testing of v20, fixed with the repo's earlier fixes where they applied:
+
+- **Player name in the comment.** The caption now reads `Fit Check #N · “situation” · styled by u/<player> in m:ss`. Until the app version is approved, Reddit posts `runAs: 'USER'` comments as the app account, so the name has to be in the text. `postedAs` turns to `app` when the returned comment's author isn't the player.
+- **Deleted comments leave the runway.** `fc:fit-by-comment` maps comment id → `day:user`. `forgetFit` drops the score and entry; it runs from the new `onCommentDelete` trigger (`/internal/triggers/on-comment-delete`) and from `refreshScores` when a comment comes back removed or spam.
+- **Animal bought once, even on double taps.** `buySpecies` claims the animal with `hSetNX` before spending, then refunds and unclaims if the balance went negative.
+- **Situation title fits 390px.** `keepQuotes` only glues short quotes (≤20 chars) onto one line; `.theme` has `overflow-wrap: anywhere` as a backstop. Checked all 30 situations on the cover (390×512) and the start screen (390×844): no overflow.
+
+`.harness/play/splash-play.ts` renders the cover offline; `#day=N` picks the situation.
