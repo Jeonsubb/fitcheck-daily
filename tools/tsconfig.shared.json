@@ -13,5 +13,7 @@
     "../src/shared/**/*",
     "../src/shared/**/*.json"
   ],
-  "exclude": []
+  "exclude": [
+    "../src/shared/**/*.test.ts"
+  ]
 }

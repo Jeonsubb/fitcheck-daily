@@ -1,6 +1,9 @@
 import STYLE from './style.json';
 import SITUATIONS from './situations.json';
 import CATALOG from './catalog.json';
+import { type ArtDef, isArtId } from './economy';
+
+export * from './economy';
 
 // Catalog, palettes, daily themes and rule checking. Shared by client and server.
 
@@ -443,10 +446,10 @@ export const skinOf = (l: Pick<Look, 'species' | 'skin'>): string => {
 };
 
 // ---------------- Coins & unlocks ----------------
+// (payout table, print format and other pure rules live in ./economy so they can be unit-tested)
 // Every player starts with the cheaper half of each rack. Placing on the runway earns coins,
 // coins unlock the rest of the rack and the animals. Try-ons are always free.
 
-export const WELCOME_COINS = 100;
 export const STARTER_PER_SLOT = 25;
 let starter: Set<string> | null = null;
 const starterSet = () => {
@@ -462,18 +465,6 @@ const starterSet = () => {
 export const isStarter = (id: string) => starterSet().has(id);
 export const unlockCost = (it: ItemDef) => it.price * 3;
 export const speciesKey = (s: Species) => `sp:${s}`;
-
-/** Daily runway rewards, by final rank (1-based). Everyone who posted gets something. */
-export const rewardFor = (rank: number): number => (rank === 1 ? 300 : rank === 2 ? 200 : rank === 3 ? 150 : rank <= 10 ? 80 : 30);
-export const REWARD_TABLE: [string, number][] = [
-  ['1st', 300],
-  ['2nd', 200],
-  ['3rd', 150],
-  ['4th–10th', 80],
-  ['Everyone who posts', 30],
-];
-/** coins a print's maker earns each time someone else posts a fit wearing it */
-export const ROYALTY = 5;
 
 export type Locked = { items: ItemDef[]; species: SpeciesDef | null; cost: number };
 /** what in this look the player has not unlocked yet (owned = item ids and `sp:<species>` keys) */
@@ -491,18 +482,6 @@ export const lockedIn = (l: Look, owned: Iterable<string>): Locked => {
 // A print is a 12x12 pixel tile drawn in the garment palette. Anyone can publish one;
 // anyone can wear it on a top, bottom, dress, outerwear piece, bag, hat or scarf.
 
-export const PRINT_SIZE = 12;
-/** one char per pixel: '.' = see-through to the garment color, '0'-'9','a'-'i' = COLORS index */
-export const PRINT_CHARS = '0123456789abcdefghi';
-export type ArtDef = { id: string; name: string; by: string; px: string; uses: number; at: number };
-export const isArtId = (x: unknown): x is string => typeof x === 'string' && /^p[0-9a-z]{3,16}$/.test(x);
-export const validPx = (px: unknown): px is string =>
-  typeof px === 'string' && px.length === PRINT_SIZE * PRINT_SIZE && [...px].every((c) => c === '.' || PRINT_CHARS.includes(c)) && /[^.]/.test(px);
-export const cleanArtName = (x: unknown): string | null => {
-  if (typeof x !== 'string') return null;
-  const t = x.replace(/[^\w '’!?&-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
-  return t.length >= 2 ? t : null;
-};
 /** client-side registry of prints the doll can draw (filled from /api/arts) */
 export const ARTS = new Map<string, ArtDef>();
 export const addArts = (list: ArtDef[]) => list.forEach((a) => ARTS.set(a.id, a));
