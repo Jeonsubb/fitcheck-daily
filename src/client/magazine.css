@@ -1059,3 +1059,20 @@ input:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- runway on short or wide viewports (Reddit's desktop modal is ~465px tall) ---------- */
+@media (max-height: 720px) {
+  .fit.crown img {
+    height: min(52vh, 300px);
+    aspect-ratio: auto;
+    object-position: 50% 18%;
+  }
+}
+@media (min-width: 700px) {
+  .runway {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fit.crown {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  }
+}
