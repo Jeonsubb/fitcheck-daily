@@ -176,6 +176,7 @@ export const App = () => {
   const [preview, setPreview] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [note, setNote] = useState('');
+  const [flash, setFlash] = useState(false);
   const [wallet, setWalletState] = useState<Wallet>(WALLET);
   const setWallet = (w: Wallet) => {
     WALLET = w;
@@ -240,6 +241,7 @@ export const App = () => {
       if (!res.ok || !('entry' in d)) throw new Error('message' in d ? d.message : 'failed');
       toast(d.postedAs === 'user' ? 'Your fit is in the comments!' : 'Posted! Upvotes on that comment count.');
       setData({ ...data, mine: d.entry, runway: [...data.runway, d.entry], entries: data.entries + 1 });
+      setFlash(true);
       setView('runway');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not post');
@@ -285,6 +287,7 @@ export const App = () => {
     return (
       <>
         <Runway data={data} wallet={wallet} onEdit={() => setView('edit')} setData={setData} />
+        {flash && <div className="flashfx" aria-hidden="true" onAnimationEnd={() => setFlash(false)} />}
         {results}
       </>
     );
@@ -390,6 +393,10 @@ const Editor = ({
   useEffect(() => {
     dollRef.current?.setLook(look);
   }, [look]);
+  // the camera follows what is being edited: closer on the head for face and hair, on the feet for shoes
+  useEffect(() => {
+    dollRef.current?.setFocus(tab === 'face' || tab === 'hair' ? 'face' : tab === 'shoes' ? 'feet' : 'body');
+  }, [tab]);
 
   const onDown = (e: RPointerEvent<HTMLDivElement>) => {
     const d = dollRef.current;
@@ -916,6 +923,11 @@ const PointPanel = ({
 
 const ordinal = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? `${n}st` : n % 10 === 2 && n % 100 !== 12 ? `${n}nd` : n % 10 === 3 && n % 100 !== 13 ? `${n}rd` : `${n}th`);
 
+const timeLeft = (closesAt: number) => {
+  const m = Math.max(0, Math.round((closesAt - Date.now()) / 60_000));
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+};
+
 const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet: Wallet; onEdit: () => void; setData: (d: InitResponse) => void }) => {
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(data.joined);
@@ -947,7 +959,7 @@ const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet:
   return (
     <div className="app">
       <PageHead
-        kicker={data.closed ? 'Runway closed' : 'Open until 00:00 UTC'}
+        kicker={data.closed ? 'Runway closed' : `Closes in ${timeLeft(data.info.closesAt)}`}
         title={`Runway · No. ${data.info.day}`}
         sit={data.info.theme.title}
         right={
@@ -976,6 +988,7 @@ const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet:
                 <span className="who" style={{ display: 'block' }}>
                   u/{first.username}
                 </span>
+                {first.note && <span className="said">“{first.note}”</span>}
               </span>
               <span>
                 <span className="ups">▲ {first.score}</span>

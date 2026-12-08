@@ -1794,10 +1794,21 @@ const stickerTexture = (s: Placed['s'], color: string) => {
 };
 
 // ---------------- scene ----------------
+export type Focus = 'body' | 'face' | 'feet';
+/** framed height (world units) and the height the camera looks at, per focus */
+const FOCUS: Record<Focus, { h: number; y: number }> = {
+  body: { h: 3.35, y: 1.46 },
+  face: { h: 2.05, y: 2.12 },
+  feet: { h: 1.75, y: 0.64 },
+};
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export type Doll = {
   setLook: (l: Look) => void;
   setYaw: (y: number) => void;
   getYaw: () => number;
+  /** where the editor camera looks: the whole figure, or closer on the head / the shoes */
+  setFocus: (f: Focus) => void;
   pick: (clientX: number, clientY: number) => { p: [number, number, number]; n: [number, number, number] } | null;
   nearestSticker: (clientX: number, clientY: number) => number;
   snapshot: (caption: { title: string; user: string; day: number }) => string;
@@ -1881,6 +1892,8 @@ export const createDoll = (host: HTMLElement): Doll => {
     });
 
   const setLook = (l: Look) => {
+    // skip the first build, and never restart a pop that is still playing (sliders call this a lot)
+    if (!CALM && looks++ > 0 && performance.now() - popAt > 260) popAt = performance.now();
     current = l;
     turntable.remove(figure);
     disposeGroup(figure);
@@ -1996,6 +2009,10 @@ export const createDoll = (host: HTMLElement): Doll => {
 
   let raf = 0;
   const size = { w: 1, h: 1 };
+  let focus: Focus = 'body';
+  const view = { ...FOCUS.body };
+  let popAt = -1e9;
+  let looks = 0;
   const resize = () => {
     const r = host.getBoundingClientRect();
     size.w = Math.max(1, r.width);
@@ -2008,19 +2025,37 @@ export const createDoll = (host: HTMLElement): Doll => {
     renderer.domElement.style.width = `${size.w}px`;
     renderer.domElement.style.height = `${size.h}px`;
     camera.aspect = size.w / size.h;
-    // keep the whole figure in frame on tall and wide screens
-    const fitH = 3.35;
-    const dist = fitH / 2 / Math.tan((camera.fov * Math.PI) / 360) / Math.min(1, camera.aspect / 0.62);
-    camera.position.set(0, 1.5, dist);
-    camera.lookAt(0, 1.42, 0);
+    aim();
+  };
+  // keep the framed height in view on tall and wide screens
+  const aim = () => {
+    const dist = view.h / 2 / Math.tan((camera.fov * Math.PI) / 360) / Math.min(1, camera.aspect / 0.62);
+    camera.position.set(0, view.y + 0.04, dist);
+    camera.lookAt(0, view.y - 0.04, 0);
     camera.updateProjectionMatrix();
   };
   const t0 = performance.now();
+  let last = t0;
   const loop = () => {
-    const t = (performance.now() - t0) / 1000;
+    const now = performance.now();
+    const t = (now - t0) / 1000;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    // ease the camera toward the current focus
+    const goal = FOCUS[focus];
+    if (Math.abs(goal.h - view.h) > 0.002 || Math.abs(goal.y - view.y) > 0.002) {
+      const k = CALM ? 1 : 1 - Math.exp(-dt * 9);
+      view.h += (goal.h - view.h) * k;
+      view.y += (goal.y - view.y) * k;
+      aim();
+    }
+    // a short squash-and-stretch whenever the outfit changes
+    const p = (now - popAt) / 260;
+    const pop = p >= 0 && p < 1 ? Math.sin(p * Math.PI) * (1 - p) * 0.07 : 0;
     turntable.rotation.y = yaw;
     turntable.position.y = Math.abs(Math.sin(t * 2.2)) * 0.035 * STYLE.bounce;
-    turntable.scale.set(1 + Math.sin(t * 4.4) * 0.008 * STYLE.bounce, 1 - Math.sin(t * 4.4) * 0.008 * STYLE.bounce, 1);
+    const sx = 1 + Math.sin(t * 4.4) * 0.008 * STYLE.bounce;
+    turntable.scale.set(sx + pop, 2 - sx - pop * 0.8, 1 + pop);
     ink.render(scene, camera);
     raf = requestAnimationFrame(loop);
   };
@@ -2037,6 +2072,7 @@ export const createDoll = (host: HTMLElement): Doll => {
     renderer.setPixelRatio(SS);
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
+    // the picture always shows the whole figure, whatever the editor is zoomed on
     const dist = 3.35 / 2 / Math.tan((camera.fov * Math.PI) / 360) / Math.min(1, camera.aspect / 0.62);
     camera.position.set(0, 1.5, dist);
     camera.lookAt(0, 1.42, 0);
@@ -2105,6 +2141,9 @@ export const createDoll = (host: HTMLElement): Doll => {
   return {
     setStyle,
     setLook,
+    setFocus: (f) => {
+      focus = f;
+    },
     setYaw: (y) => (yaw = y),
     getYaw: () => yaw,
     pick,

@@ -6,6 +6,8 @@ export type Entry = {
   commentId: string;
   permalink: string;
   score: number;
+  /** the line the player added to their comment, if any */
+  note?: string;
 };
 
 export type DayInfo = { day: number; dateLabel: string; theme: Theme; closesAt: number };

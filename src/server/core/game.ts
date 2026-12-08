@@ -51,7 +51,7 @@ export const keys = {
 };
 const k = keys;
 
-type Stored = { mediaUrl: string; commentId: string; permalink: string; look: Look };
+type Stored = { mediaUrl: string; commentId: string; permalink: string; look: Look; note?: string };
 
 const num = (v: string | undefined | null) => {
   const n = v ? Number(v) : 0;
@@ -81,6 +81,7 @@ const toEntry = (username: string, s: Stored, score: number): Entry => ({
   commentId: s.commentId,
   permalink: s.permalink,
   score,
+  ...(s.note ? { note: s.note } : {}),
 });
 
 export const readMine = async (day: number, user: string | null): Promise<Entry | null> => {
@@ -190,6 +191,7 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
       commentId: comment.id,
       permalink: comment.permalink,
       look,
+      ...(note ? { note } : {}),
     };
     await redis.hSet(k.entries(day), { [user]: JSON.stringify(stored) });
     await redis.zAdd(k.scores(day), { member: user, score: 1 });
