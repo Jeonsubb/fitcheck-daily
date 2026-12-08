@@ -494,7 +494,8 @@ const torsoR = (y: number) => {
   return TORSO[TORSO.length - 1]![1];
 };
 const SHOULDER = (s: 1 | -1) => new THREE.Vector3((MALE ? 0.385 : 0.36) * s, 2.52, 0);
-const WRIST = (s: 1 | -1) => new THREE.Vector3((MALE ? 0.56 : 0.53) * s, 1.58, 0.02);
+// arms hang closer to the body (they used to stick out like a paper doll's)
+const WRIST = (s: 1 | -1) => new THREE.Vector3((MALE ? 0.5 : 0.47) * s, 1.6, 0.03);
 const HIP = (s: 1 | -1) => new THREE.Vector3((MALE ? 0.15 : 0.155) * s, Y.crotch + 0.05, 0);
 const ANKLE = (s: 1 | -1) => new THREE.Vector3(0.14 * s, Y.ankle, 0);
 const lerp3 = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
@@ -528,9 +529,9 @@ const addBody = (g: THREE.Group, skin: string, limbs?: string) => {
   g.add(inked(lathe(pts), m));
   for (const s of [1, -1] as const) {
     g.add(inked(limb(SHOULDER(s), WRIST(s), 0.075, 0.048), lm));
-    const hand = new THREE.SphereGeometry(0.065, 16, 12);
-    hand.scale(0.8, 1.2, 0.6);
-    hand.translate(WRIST(s).x + 0.01 * s, WRIST(s).y - 0.07, WRIST(s).z);
+    const hand = new THREE.SphereGeometry(0.07, 16, 12);
+    hand.scale(0.92, 1.12, 0.78);
+    hand.translate(WRIST(s).x + 0.006 * s, WRIST(s).y - 0.065, WRIST(s).z);
     g.add(inked(hand, lm));
     g.add(inked(limb(HIP(s), ANKLE(s), 0.13, 0.058, (t) => 0.135 - 0.06 * t + 0.012 * Math.sin(t * Math.PI)), lm));
     const foot = new THREE.SphereGeometry(0.09, 16, 12);
@@ -662,6 +663,9 @@ const addHead = (g: THREE.Group, l: Look) => {
   const skin = skinOf(l);
   const animal = isAnimal(l);
   const sp = speciesOf(l);
+  // features sit a little below the middle of the head: a bigger forehead reads younger and softer
+  const FY = Y.head - 0.03;
+  const UNDER = -0.0006;
   const head = new THREE.SphereGeometry(0.33, 40, 30);
   head.scale(1.04, 1.0, 0.95);
   head.translate(0, Y.head, 0.02);
@@ -699,7 +703,8 @@ const addHead = (g: THREE.Group, l: Look) => {
       const dx = pos.getX(i), dy = pos.getY(i);
       const vx = x + dx * c - dy * sn;
       const vy = y + dx * sn + dy * c;
-      pos.setXYZ(i, vx, vy, faceZ(vx, vy) + lift);
+      // everything sits a hair above the tinted under-layers (eyeshadow, blush), which pass UNDER
+      pos.setXYZ(i, vx, vy, faceZ(vx, vy) + lift + 0.0006);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -727,19 +732,20 @@ const addHead = (g: THREE.Group, l: Look) => {
   if (animal) {
     const disc = (r: number) => new THREE.RingGeometry(0.0001, r, 36, 8);
     if (sp.id === 'panda')
-      for (const s of [1, -1]) onFace(disc(0.095).scale(0.9, 1.15, 1), basic('#2a2626'), 0.13 * s, Y.head - 0.03, -0.5 * s);
-    if (sp.id === 'gorilla') onFace(disc(0.2).scale(1.25, 1.05, 1), basic(sp.muzzle), 0, Y.head - 0.04);
-    if (sp.id !== 'frog' && sp.id !== 'gorilla') onFace(disc(0.12).scale(1.3, 0.85, 1), basic(sp.muzzle), 0, Y.head - 0.12, 0, 0.0004);
+      for (const s of [1, -1]) onFace(disc(0.095).scale(0.9, 1.15, 1), basic('#2a2626'), 0.13 * s, FY - 0.03, -0.5 * s);
+    if (sp.id === 'gorilla') onFace(disc(0.2).scale(1.25, 1.05, 1), basic(sp.muzzle), 0, FY - 0.04);
+    if (sp.id !== 'frog' && sp.id !== 'gorilla') onFace(disc(0.12).scale(1.3, 0.85, 1), basic(sp.muzzle), 0, FY - 0.12, 0, 0.0004);
   }
   const face = l.face ?? 'neutral';
-  const ey = Y.head - 0.01;
+  const ey = FY - 0.01;
   for (const s of [1, -1] as const) {
-    const ex = 0.125 * s;
-    if (l.shadow !== null) onFace(new THREE.CircleGeometry(0.085, 24).scale(1, 0.55, 1), basic(SHADOW_COLORS[l.shadow]!, 0.75), ex, ey + 0.06);
+    const ex = 0.136 * s;
+    if (l.shadow !== null) onFace(new THREE.RingGeometry(0.0001, 0.085, 24, 5).scale(1, 0.55, 1), basic(SHADOW_COLORS[l.shadow]!, 0.75), ex, ey + 0.06, 0, UNDER);
     if (l.blush !== null && face !== 'dead')
-      onFace(new THREE.CircleGeometry(0.055, 20).scale(1.4, 0.75, 1), basic(BLUSH_COLORS[l.blush]!, 0.6 * STYLE.blushStrength), 0.2 * s, Y.head - 0.1);
+      onFace(new THREE.RingGeometry(0.0001, 0.055, 20, 4).scale(1.4, 0.75, 1), basic(BLUSH_COLORS[l.blush]!, 0.6 * STYLE.blushStrength), 0.224 * s, FY - 0.134, 0, UNDER);
     // eyes by expression (big chibi eyes)
-    const big = (r: number) => new THREE.CircleGeometry(r * STYLE.eyeSize, 28).scale(0.82, 1.12, 1);
+    // discs get radial rings: a plain fan this wide sags under the curved skin, which showed as a skin-coloured nick in the eye
+    const big = (r: number) => new THREE.RingGeometry(0.0001, r * STYLE.eyeSize, 28, 6).scale(0.82, 1.12, 1);
     // layered anime-style eye: dark sclera rim, coloured iris with a lighter lower half,
     // pupil, two highlights and a heavy upper lash line.
     const richEye = (r0In: number) => {
@@ -806,23 +812,23 @@ const addHead = (g: THREE.Group, l: Look) => {
     if (face === 'smug') tilt = s === 1 ? 0.35 : -0.05;
     onFace(new THREE.PlaneGeometry(0.11, bw), basic(new THREE.Color(hair).multiplyScalar(0.75)), ex, ey + 0.13 + (face === 'panic' ? 0.03 : 0), tilt * s, 0.002);
     if (l.freckles)
-      for (const [dx, dy] of [[0.17, -0.07], [0.2, -0.09], [0.23, -0.065], [0.185, -0.11]] as const)
-        onFace(new THREE.CircleGeometry(0.008, 8), basic(new THREE.Color(skin).multiplyScalar(0.62)), dx * s, Y.head + dy, 0, 0.001);
+      for (const [dx, dy] of [[0.19, -0.115], [0.22, -0.13], [0.25, -0.11], [0.205, -0.15]] as const)
+        onFace(new THREE.CircleGeometry(0.008, 8), basic(new THREE.Color(skin).multiplyScalar(0.62)), dx * s, FY + dy, 0, 0.001);
   }
   if (face === 'panic') {
     const drop = new THREE.SphereGeometry(0.04, 12, 10);
     drop.scale(0.7, 1.2, 0.5);
-    drop.translate(0.3, Y.head + 0.16, 0.2);
+    drop.translate(0.3, FY + 0.16, 0.2);
     g.add(new THREE.Mesh(drop, toon('#8fd0f5')));
   }
   // drawn details: blush hatching and a tiny nose
   if (l.blush !== null && face !== 'dead') {
     const hatch = basic(new THREE.Color(BLUSH_COLORS[l.blush]!).multiplyScalar(0.62), Math.min(1, 0.85 * STYLE.blushStrength + 0.2));
-    for (const s of [1, -1]) for (let i = 0; i < 3; i++) onFace(new THREE.PlaneGeometry(0.008, 0.042), hatch, 0.2 * s + (i - 1) * 0.026, Y.head - 0.1, -0.45, 0.0012);
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) onFace(new THREE.PlaneGeometry(0.008, 0.042), hatch, 0.224 * s + (i - 1) * 0.026, FY - 0.136, -0.45, 0.0012);
   }
-  if (!animal) onFace(new THREE.CircleGeometry(0.011, 10).scale(1.3, 0.8, 1), basic(new THREE.Color(skin).multiplyScalar(0.72)), 0, Y.head - 0.085, 0, 0.0008);
+  if (!animal) onFace(new THREE.CircleGeometry(0.011, 10).scale(1.3, 0.8, 1), basic(new THREE.Color(skin).multiplyScalar(0.72)), 0, FY - 0.085, 0, 0.0008);
   else if (sp.id === 'frog') {
-    for (const s of [1, -1]) onFace(new THREE.CircleGeometry(0.009, 8), ink, 0.03 * s, Y.head - 0.08, 0, 0.0008);
+    for (const s of [1, -1]) onFace(new THREE.CircleGeometry(0.009, 8), ink, 0.03 * s, FY - 0.08, 0, 0.0008);
   } else {
     // animal nose: a soft upside-down triangle, plus whiskers on cats and foxes
     const nose = new THREE.Shape();
@@ -830,13 +836,13 @@ const addHead = (g: THREE.Group, l: Look) => {
     nose.quadraticCurveTo(0, 0.024, 0.034, 0.012);
     nose.quadraticCurveTo(0.012, -0.022, 0, -0.026);
     nose.quadraticCurveTo(-0.012, -0.022, -0.034, 0.012);
-    onFace(new THREE.ShapeGeometry(nose, 6), basic(sp.id === 'bunny' ? '#e98aa0' : '#2a2222'), 0, Y.head - 0.075, 0, 0.0012);
+    onFace(new THREE.ShapeGeometry(nose, 6), basic(sp.id === 'bunny' ? '#e98aa0' : '#2a2222'), 0, FY - 0.075, 0, 0.0012);
     if (sp.id === 'cat' || sp.id === 'fox')
-      for (const s of [1, -1]) for (const k of [-1, 1]) onFace(new THREE.PlaneGeometry(0.11, 0.006), ink, 0.2 * s, Y.head - 0.105 + k * 0.02, k * 0.12 * s, 0.0012);
+      for (const s of [1, -1]) for (const k of [-1, 1]) onFace(new THREE.PlaneGeometry(0.11, 0.006), ink, 0.2 * s, FY - 0.105 + k * 0.02, k * 0.12 * s, 0.0012);
   }
   // mouth
   const lipC = LIP_COLORS[l.lips] ?? LIP_COLORS[0]!;
-  const my = Y.head - 0.15;
+  const my = FY - 0.15;
   switch (face) {
     case 'panic':
     case 'sparkle':
@@ -907,7 +913,7 @@ const addHair = (g: THREE.Group, l: Look) => {
   };
   // shared cap (front hairline at forehead) with an anime-style shine: a broken band of
   // light dashes across the crown, which reads as drawn hair instead of a plastic shell
-  const shineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.3), side: THREE.DoubleSide });
+  const shineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).offsetHSL(0, 0.06, 0.13), side: THREE.DoubleSide });
   const shine = (r: number, rotX: number, y: number, z: number) => {
     if (hatted) return;
     const dashes: [number, number][] = [[-0.95, 0.32], [-0.55, 0.42], [-0.06, 0.3], [0.3, 0.38], [0.74, 0.22]];
@@ -1849,10 +1855,12 @@ export const createDoll = (host: HTMLElement): Doll => {
   camera.lookAt(0, 1.75, 0);
   // Flat cel lighting: one ambient + one key. No hemisphere/back lights — those add the
   // smooth airbrushed gradients that make 3D characters look machine-made.
-  const ambientCol = () => new THREE.Color('#ffffff').lerp(new THREE.Color(STYLE.shadowTint), 0.35);
-  const hemi = new THREE.AmbientLight(ambientCol(), 0.85);
+  const ambientCol = () => new THREE.Color('#ffffff').lerp(new THREE.Color(STYLE.shadowTint), 0.2);
+  // ambient + key add up to about pi, so a lit surface shows its palette colour as picked
+  // (they used to total 2.4, which rendered every colour about 20% darker and greyer)
+  const hemi = new THREE.AmbientLight(ambientCol(), 1.15);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffffff, 1.55);
+  const key = new THREE.DirectionalLight(0xffffff, 1.9);
   key.position.set(4.5, 3.5, 2.5);
   scene.add(key);
 

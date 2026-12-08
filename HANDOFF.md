@@ -116,7 +116,7 @@ Redis keys: `fc:{day}:entries|scores|refreshed|winner|lock`, `fc:user:{u}`, `fc:
 ## 7. Magazine redesign + Reddit-native extras (2026-12-08)
 - **Look**: `index.css` was rewritten. Typefaces are bundled in `public/fonts` (Anton, Archivo variable, Instrument Serif italic; SIL OFL): no external font requests. One accent color (`--red`). The old beige/typewriter/hard-border styling is gone.
 - **Editor layout** (`game.tsx`): the stage fills the top; `.topbar` (situation chip + coins), `.tools` (4 groups: `GROUPS`), `.trybar` (locked try-ons) float over it; `.sheet` holds a `.rail` of that group's tabs and the panel. Garment/accessory panels are now one horizontal row of tiles (`.grid.hrow`) with filters above and color/pattern below. Girl/Guy moved into the Character panel. Overlays on the stage must `stopPropagation` on pointerdown or the stage captures the pointer.
-- **Character thumbnails**: `public/species.webp`, one 180×200 cell per entry in `SPECIES` order (`SPECIES_SPRITE` in game.tsx). When characters are added, re-render it (snapshot each default look, crop `60,70,480,533` → 180×200) and bump `SPECIES_SPRITE`; entries past the sprite fall back to a color tile.
+- **Character thumbnails**: `public/species.webp`, one 180×200 cell per entry in `SPECIES` order (`SPECIES_SPRITE` in game.tsx). `tools/build-icons.mjs` now renders it together with the tile sprite (`window.buildSpecies()` in `.harness/icons.ts`); bump `SPECIES_SPRITE` when characters are added. Entries past the sprite fall back to a color tile.
 - **Runway / Results / Confirm** were rebuilt (`Runway`, `Results`, `PageHead`). `Results` replaces the old popup.
 - **Feed card** (`splash.tsx`): magazine cover. The fit image is shown twice: a blurred, zoomed copy fills the card with the fit's own backdrop color, and the sharp copy is masked and clipped above its caption band.
 - **Snapshot caption** in `doll.ts` uses the new fonts (falls back to Georgia/Impact if they have not loaded).
@@ -127,3 +127,15 @@ Redis keys: `fc:{day}:entries|scores|refreshed|winner|lock`, `fc:user:{u}`, `fc:
 - **Not yet checked on real Reddit**: day rollover and the Results screen (scheduler runs 00:05 UTC), prints, unlocks, the native mobile apps.
 - **Small touches added after the playtest**: the editor camera eases in on the head for Face/Hair and on the feet for Shoes (`Doll.setFocus`; the posted picture always frames the whole figure); the doll does a short squash when the outfit changes; one white flash when a fit lands on the runway; the player's optional line is stored with the entry (`Entry.note`) and shown on the leader card; the runway header counts down to close. All of it is off under `prefers-reduced-motion`.
 - **Re-testing a post**: one fit per player per day, so to post again `npx devvit uninstall fitcheck_daily_dev`, `npx devvit upload`, `npx devvit install fitcheck_daily_dev` (this wipes the app's Redis and makes a new post).
+
+
+## 8. Character restyle (2026-12-08)
+The doll read as muddy and stiff, so its look was reworked without touching the wardrobe data. Every look saved before still loads; only how it is drawn changed.
+- **Colors render as picked.** Ambient + key light now add up to about pi (they totalled 2.4, which drew every palette color roughly 20% darker and greyer). Shade band is 0.84 instead of 0.6, so there is no dark patch across the chest.
+- **Cleaner drawing.** `style.json`: paper grain 0.6 → 0.3, fold strokes 0.6 → 0.2, line wobble 0.6 → 0.3, thinner and slightly warmer outline.
+- **Proportions.** Head 1.75 → 1.86, body width 1.3 → 1.14, arms hang closer to the body (`WRIST`), rounder hands.
+- **Face.** Features sit 0.03 lower on the head (`FY` in `addHead`), eyes slightly larger and wider apart, blush moved below and outside the eyes so it no longer crosses them. Eye, eyeshadow and blush discs are ring-tessellated (a flat fan sagged under the skin and left a skin-colored nick in big eyes), and tinted under-layers pass `UNDER` so they cannot z-fight the eyes.
+- **Hair shine** is a lighter tone of the hair color instead of grey.
+- **Everything pre-rendered was re-rendered** from the new doll: `public/icons.webp` + `src/shared/icons.json` (crop boxes in `.harness/icons.ts` were retuned), `public/species.webp`, `public/mannequin.jpg`, `.harness/bots.json`.
+- **Re-rendering without Playwright**: bundle `.harness/icons.ts` / `.harness/snap.ts` with esbuild as an IIFE, serve next to a page with `<div id="h" style="width:440px;height:760px">`, and call `window.build()`, `window.buildSpecies()`, `window.snap('mannequin','','Fit Check')` in any browser with WebGL. Note that `vite build` empties `dist/client`.
+- To go back: `git checkout <before> -- src/shared/style.json src/client/three/doll.ts public/ src/shared/icons.json`.

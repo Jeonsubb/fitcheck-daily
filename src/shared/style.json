@@ -1,20 +1,20 @@
 {
-  "headScale": 1.75,
+  "headScale": 1.86,
   "headY": 1.92,
-  "bodyWiden": 1.3,
+  "bodyWiden": 1.14,
   "legLength": 1.0,
-  "outline": 1.35,
-  "outlineColor": "#2b211c",
+  "outline": 1.1,
+  "outlineColor": "#3b2a22",
   "toonBands": [
-    0.6,
+    0.84,
     1.0
   ],
   "rim": 0.0,
   "rimColor": "#fff4e8",
-  "eyeSize": 1.2,
+  "eyeSize": 1.28,
   "eyeColor": "#4a2f22",
   "lashes": true,
-  "blushStrength": 0.6,
+  "blushStrength": 0.75,
   "bounce": 1.0,
   "shadowTint": "#d8c4b4",
   "skins": [
@@ -35,9 +35,9 @@
     "#f5e39a",
     "#e9d3ef"
   ],
-  "lineWidth": 1.4,
+  "lineWidth": 1.15,
   "lineStrength": 1.0,
-  "wobble": 0.6,
-  "paper": 0.6,
-  "folds": 0.6
+  "wobble": 0.3,
+  "paper": 0.3,
+  "folds": 0.2
 }
