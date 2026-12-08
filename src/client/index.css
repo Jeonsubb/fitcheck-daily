@@ -732,7 +732,10 @@ input:focus-visible {
 }
 .preview {
   display: block;
-  width: min(100%, 300px);
+  width: auto;
+  max-width: min(100%, 300px);
+  /* leaves room for the comment line and the buttons without scrolling */
+  max-height: max(200px, 100vh - 336px);
   margin: 0 auto;
   border-radius: 18px;
 }
@@ -783,7 +786,8 @@ input:focus-visible {
 .fit.first {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  /* capped so the leader does not fill a wide desktop card */
+  grid-template-columns: minmax(0, min(51%, 230px)) minmax(0, 1fr);
   width: 100%;
 }
 .fit.first .side {
@@ -1152,6 +1156,42 @@ input:focus-visible {
   height: 46px;
 }
 
+/* Reddit's desktop post viewer is wide but short: stack the four tools 2x2 so they clear the sheet */
+@media (max-height: 680px) {
+  .tools {
+    display: grid;
+    grid-template-columns: 48px 48px;
+    top: 84px;
+    gap: 6px;
+  }
+}
+.say {
+  display: block;
+  margin: 12px auto 0;
+  max-width: 360px;
+}
+.say span {
+  display: block;
+  font: 700 10px/1 var(--ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.say input {
+  width: 100%;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 0 12px;
+  font: 500 15px/1 var(--ui);
+  color: var(--ink);
+}
+.say input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

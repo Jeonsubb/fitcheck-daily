@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PRINT_SIZE, REWARD_TABLE, cleanArtName, isArtId, rewardFor, validPx } from './economy.ts';
+import { NOTE_MAX, PRINT_SIZE, REWARD_TABLE, cleanArtName, cleanNote, isArtId, rewardFor, validPx } from './economy.ts';
 
 test('runway pays by final rank and everyone who posts gets something', () => {
   assert.equal(rewardFor(1), 300);
@@ -29,6 +29,13 @@ test('print names are trimmed, stripped of markup and length-limited', () => {
   assert.equal(cleanArtName('x'), null);
   assert.equal(cleanArtName('a'.repeat(60))?.length, 24);
   assert.equal(cleanArtName(null), null);
+});
+
+test('the optional fit note is one clean line', () => {
+  assert.equal(cleanNote('  the volcano\n is   formal, right? '), 'the volcano is formal, right?');
+  assert.equal(cleanNote(undefined), '');
+  assert.equal(cleanNote(42), '');
+  assert.equal(cleanNote('x'.repeat(500)).length, NOTE_MAX);
 });
 
 test('print ids', () => {

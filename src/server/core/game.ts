@@ -20,6 +20,7 @@ import {
   type ArtDef,
   type Look,
   type Wardrobe,
+  cleanNote,
 } from '../../shared/wardrobe';
 import type { Entry, Reward, Wallet } from '../../shared/api';
 import { dayInfo, todayNumber } from './day';
@@ -45,7 +46,7 @@ export const keys = {
   artsNew: 'fc:arts:new',
   artsBy: (u: string) => `fc:arts:by:${u}`,
   artCount: (d: number) => `fc:${d}:artcount`,
-  /** the app's pinned "runway" comment on a day's post: every fit is a reply to it */
+  /** the app's pinned "how the runway works" comment on a day's post */
   thread: (d: number) => `fc:${d}:thread`,
 };
 const k = keys;
@@ -134,7 +135,7 @@ export type SubmitResult =
   | { ok: true; entry: Entry; postedAs: 'user' | 'app' }
   | { ok: false; message: string };
 
-export const submitFit = async (day: number, user: string, rawLook: unknown, image: unknown): Promise<SubmitResult> => {
+export const submitFit = async (day: number, user: string, rawLook: unknown, image: unknown, rawNote?: unknown): Promise<SubmitResult> => {
   if (isClosed(day)) return { ok: false, message: 'This runway has closed. Try today’s post!' };
   const look = validateLook(rawLook);
   if (!look) return { ok: false, message: 'That outfit could not be read.' };
@@ -159,30 +160,30 @@ export const submitFit = async (day: number, user: string, rawLook: unknown, ima
 
   try {
     const asset = await media.upload({ url: image, type: 'image' });
-    // Fits go up as replies to the app's pinned runway comment (Devvit rules: no app-driven
-    // top-level comment spam). Falls back to the post itself if the thread can't be made.
-    const target = (await ensureThread(day, postId)) ?? postId;
-    const caption = `My fit for “${info.theme.title}” · Fit Check #${day}`;
+    // Fits are top-level comments from the player's own account, so they show up (with the
+    // picture) right under the post. They were briefly replies to the pinned comment, but Reddit
+    // folds replies under a pinned comment behind "1 more reply", which hid every fit.
+    await ensureThread(day, postId);
+    const target = postId;
+    // The credit line names the player because, until an app version is approved, Reddit posts
+    // runAs:'USER' comments from the app account for everyone except the app owner.
+    const note = cleanNote(rawNote);
+    const credit = `Fit Check #${day} · “${info.theme.title}” · styled by u/${user}`;
+    const body = () => {
+      const b = new RichTextBuilder();
+      if (note) b.paragraph((p) => p.text({ text: note }));
+      return b.paragraph((p) => p.text({ text: credit })).image({ mediaUrl: asset.mediaUrl, caption: info.theme.title });
+    };
     let postedAs: 'user' | 'app' = 'user';
     let comment;
     try {
-      comment = await reddit.submitComment({
-        id: target as `t3_${string}`,
-        richtext: new RichTextBuilder()
-          .paragraph((p) => p.text({ text: caption }))
-          .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
-        runAs: 'USER',
-      });
+      comment = await reddit.submitComment({ id: target as `t3_${string}`, richtext: body(), runAs: 'USER' });
+      if ((comment.authorName ?? user).toLowerCase() !== user.toLowerCase()) postedAs = 'app';
     } catch (e) {
-      // Fall back to an app comment that credits the player, so the fit can still be voted on.
+      // Fall back to an app comment (same text, it already credits the player) so the fit can still be voted on.
       console.log('user comment failed, falling back to app', e);
       postedAs = 'app';
-      comment = await reddit.submitComment({
-        id: target as `t3_${string}`,
-        richtext: new RichTextBuilder()
-          .paragraph((p) => p.text({ text: `u/${user}’s fit for “${info.theme.title}” · upvote to vote` }))
-          .image({ mediaUrl: asset.mediaUrl, caption: info.theme.title }),
-      });
+      comment = await reddit.submitComment({ id: target as `t3_${string}`, richtext: body() });
     }
     const stored: Stored = {
       mediaUrl: asset.mediaUrl,
@@ -409,9 +410,9 @@ export const readArtsById = async (ids: string[]) => loadArts([...new Set(ids)].
 // ---------------- Reddit-native extras: pinned runway thread, flair, join ----------------
 
 export const THREAD_TEXT = (day: number, title: string) =>
-  `**The runway for Fit Check #${day}: “${title}”**\n\nEvery fit is a reply to this comment. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks gets paid.`;
+  `**The runway for Fit Check #${day}: “${title}”**\n\nEvery picture in the comments below is someone’s fit, posted from the game. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks gets paid.`;
 
-/** The app's pinned comment that all fits reply to. Created with the post, or lazily on the first fit. */
+/** The app's pinned comment explaining the runway. Created with the post, or lazily on the first fit. */
 export const ensureThread = async (day: number, postId: string): Promise<string | null> => {
   const existing = await redis.get(k.thread(day));
   if (existing) return existing;

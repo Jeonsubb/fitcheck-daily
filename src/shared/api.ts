@@ -43,7 +43,7 @@ export type ArtsResponse = { type: 'arts'; top: ArtDef[]; fresh: ArtDef[]; mine:
 export type ArtCreateRequest = { name: string; px: string };
 export type ArtCreateResponse = { type: 'art'; art: ArtDef };
 
-export type SubmitRequest = { look: Look; image: string };
+export type SubmitRequest = { look: Look; image: string; note?: string };
 export type SubmitResponse = { type: 'submit'; entry: Entry; postedAs: 'user' | 'app' };
 
 export type RunwayResponse = { type: 'runway'; runway: Entry[]; entries: number };

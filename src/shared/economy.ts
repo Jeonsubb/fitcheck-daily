@@ -26,6 +26,13 @@ export type ArtDef = { id: string; name: string; by: string; px: string; uses: n
 export const isArtId = (x: unknown): x is string => typeof x === 'string' && /^p[0-9a-z]{3,16}$/.test(x);
 export const validPx = (px: unknown): px is string =>
   typeof px === 'string' && px.length === PRINT_SIZE * PRINT_SIZE && [...px].every((c) => c === '.' || PRINT_CHARS.includes(c)) && /[^.]/.test(px);
+/** optional line a player adds to their fit comment: one line, no control characters, 140 max */
+export const NOTE_MAX = 140;
+export const cleanNote = (x: unknown): string => {
+  if (typeof x !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return x.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+};
 export const cleanArtName = (x: unknown): string | null => {
   if (typeof x !== 'string') return null;
   const t = x.replace(/[^\w '’!?&-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);

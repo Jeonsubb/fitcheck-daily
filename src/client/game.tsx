@@ -51,6 +51,7 @@ import {
   type Look,
   type Pattern,
   type StickerId,
+  NOTE_MAX,
 } from '../shared/wardrobe';
 import type { ArtCreateResponse, ArtsResponse, Entry, InitResponse, RunwayResponse, SubmitResponse, UnlockResponse, Wallet } from '../shared/api';
 import { stickerSvg } from './art/art';
@@ -174,6 +175,7 @@ export const App = () => {
   const synced = useRef(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [note, setNote] = useState('');
   const [wallet, setWalletState] = useState<Wallet>(WALLET);
   const setWallet = (w: Wallet) => {
     WALLET = w;
@@ -232,7 +234,7 @@ export const App = () => {
       const res = await fetch('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ look, image: preview }),
+        body: JSON.stringify({ look, image: preview, note }),
       });
       const d: SubmitResponse | { message: string } = await res.json();
       if (!res.ok || !('entry' in d)) throw new Error('message' in d ? d.message : 'failed');
@@ -252,7 +254,11 @@ export const App = () => {
         <PageHead kicker={`Fit Check No. ${data.info.day}`} title="Ready?" sit={data.info.theme.title} right={<span className="coins"><Coin />{wallet.coins}</span>} />
         <div className="scroll">
           <img className="preview" src={preview} alt="Your fit" />
-          <p className="note">This goes up as a reply on the runway thread, from your account. Upvotes decide the winner.</p>
+          <label className="say">
+            <span>Say something (optional)</span>
+            <input value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} placeholder="Add a line to your comment" enterKeyHint="done" />
+          </label>
+          <p className="note">Tapping Post puts this picture in the comments of today’s post, from your account. Upvotes there decide the winner.</p>
         </div>
         <div className="foot">
           <div className="row">
@@ -929,8 +935,8 @@ const Runway = ({ data, wallet, onEdit, setData }: { data: InitResponse; wallet:
       if (!res.ok) throw new Error();
       toast(`Joined r/${data.subreddit}. Tomorrow's situation will find you.`);
     } catch {
-      setJoined(false);
-      toast('Could not join right now');
+      // Reddit only lets an approved app version subscribe for the player; until then, stay out of the way.
+      toast(`Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`);
     }
   };
   const open = (e: Entry) => navigateTo(`https://www.reddit.com${e.permalink}`);

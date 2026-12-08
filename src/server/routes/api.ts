@@ -134,7 +134,7 @@ api.post('/submit', async (c) => {
   } catch {
     return c.json<ErrorResponse>(fail('Bad request'), 400);
   }
-  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image);
+  const r = await submitFit(dayForCurrentPost(), user, body.look, body.image, body.note);
   if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 400);
   return c.json<SubmitResponse>({ type: 'submit', entry: r.entry, postedAs: r.postedAs });
 });

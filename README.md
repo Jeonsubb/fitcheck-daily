@@ -33,10 +33,10 @@ The avatar is a chibi (about 2.3 heads tall), toon-shaded figure with ink outlin
 4. **Results (once a day).** Rank, coins earned, progress to the next character, three things you can afford, then straight into today's situation.
 
 ## Built on Reddit, not next to it
-- **One pinned runway thread per post.** The app pins a single comment and every fit is a *reply* to it, posted from the player's own account. Upvotes on those replies are the votes. Nothing the app does adds top-level comment noise.
+- **Fits are real comments.** Every fit is a photo comment on the day's post, posted from the player's own account only when they tap Post, with an optional line of their own. Upvotes on those comments are the votes. The app pins one comment at the top that explains the runway.
 - **Flair is the scoreboard.** Posting sets the player's flair to their crowns and current streak (`👑 2 · 🔥 5-day streak`).
 - **Avatars.** The player's own Reddit avatar sits next to their rank.
-- **Join from the result.** After posting, one tap subscribes to the subreddit so tomorrow's situation shows up in the feed.
+- **Join from the runway.** A separate Join button subscribes the player to the subreddit so tomorrow's situation shows up in their feed. Reddit enables this once an app version is approved; before that the button points to the subreddit's own Join.
 - **Scheduler.** 00:05 UTC: close yesterday, pay the whole runway, crown the winner, post today's cover.
 - **User content.** Fits (comments), prints (pixel art anyone can wear), and the upvotes that decide everything.
 
