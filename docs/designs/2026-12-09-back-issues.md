@@ -53,3 +53,10 @@ after the 00:05 UTC rollover on r/TPOdaily, the day-3 post shows day 2 on the sh
   runway mounts (not on the feed card or `/init`).
 - The shelf is inside the runway's `.scroll` area (the footer stays fixed); the row uses
   `overscroll-behavior-x: contain` and `touch-action: pan-x pan-y` so it doesn't trap vertical scrolling.
+
+## After the code review (SHIP-AFTER-FIXES)
+- The shelf is shown on the start screen too (a fresh day's post has no runway yet, and the start screen has
+  empty space below the rules on phones). The request is made once per session and shared by both screens
+  (`loadIssues`), so switching views doesn't refetch.
+- Empty or failed: the shelf renders nothing (secondary content, accepted). The response shape is checked
+  before use.

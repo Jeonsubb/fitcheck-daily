@@ -1200,13 +1200,22 @@ const CharPanel = ({
 
 // "Back issues": past days in this subreddit, newest first. Each opens that day's post, where the
 // closed-post flow shows the results, a link to today and an unranked practice round.
+// One request per session, shared by the start screen and the runway. The shelf is secondary:
+// an empty list or a failed request simply shows nothing.
+let issuesReq: Promise<Issue[]> | null = null;
+const loadIssues = () =>
+  (issuesReq ??= fetch('/api/issues')
+    .then((r) => (r.ok ? (r.json() as Promise<IssuesResponse>) : null))
+    .then((d) => (d && Array.isArray(d.issues) ? d.issues : []))
+    .catch(() => []));
 const BackIssues = () => {
   const [issues, setIssues] = useState<Issue[]>([]);
   useEffect(() => {
-    fetch('/api/issues')
-      .then((r) => (r.ok ? (r.json() as Promise<IssuesResponse>) : null))
-      .then((d) => d && setIssues(d.issues))
-      .catch(() => undefined);
+    let live = true;
+    void loadIssues().then((x) => live && setIssues(x));
+    return () => {
+      live = false;
+    };
   }, []);
   if (!issues.length) return null;
   return (
