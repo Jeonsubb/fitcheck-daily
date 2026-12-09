@@ -45,7 +45,7 @@ Every day brings one situation that calls for a special look. You get 180 second
    - **Wear**: 439 pieces across tops, bottoms, dresses and sets, outerwear, shoes and accessories. Each comes in 19 colours and 13 patterns.
    - **Prints**: wear a pattern another player drew, or draw your own.
    - The girl and the guy stand differently (feet together and a head tilt, or a wide stance), and every day has its own colour, so no two issues look alike.
-3. **Post it.** The fit is rendered to a picture and posted as a comment on today's post, with an optional one-line caption and a credit line (`T.P.O #2 · “…” · styled by u/you in 1:42`).
+3. **Post it.** The fit is rendered to a picture and posted from your account as a reply under the pinned runway comment, with a credit line (`T.P.O #2 · “…” · styled by u/you in 1:42`). Add a one-line caption and it stands as its own comment on the post.
 4. **Walk the runway.** Every fit of the day is on the runway in 3D. Voting is just upvoting the comment.
 5. **Crown at 00:00 UTC.** The most upvoted fit wins. The app announces the winner in the thread, the winner is the cover model of the next day's post until someone takes the lead, and user flair shows crowns and streak (`👑 3 · 🔥 5-day streak`).
 6. **Old posts never dead-end.** A closed post shows its winner, links straight to today's post, and lets you try its situation as an unranked practice round.
@@ -66,7 +66,7 @@ Every day brings one situation that calls for a special look. You get 180 second
 - **Your name stays on your fit.** The credit line names the player even when the app account has to post the picture.
 - **Deletes are respected.** Delete your fit comment and it leaves the runway (`onCommentDelete` trigger), so you can post again.
 - **Fair.** One fit per account per day, and the server validates every look and every purchase.
-- **Moderation.** Moderators can take down a community print from the subreddit menu (`T.P.O: remove a community print`); removed prints can't be worn or revived.
+- **Moderation.** Any player can flag a community print (⚑ on the tile). Flagged prints go to the top of the moderators' takedown menu (`T.P.O: remove a community print`), and a print flagged by three players comes down on its own. Removed prints can't be worn or revived.
 - **The daily post can't silently stop.** The 00:05 UTC job posts each day; if it ever misses, the first person who opens an older post makes today's post (locked, so never twice), and moderators can check the schedule from the subreddit menu.
 
 ## Built with
