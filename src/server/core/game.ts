@@ -58,6 +58,9 @@ export const keys = {
   artCount: (d: number) => `fc:${d}:artcount`,
   /** hash: print id → JSON {mod, at}: prints taken down by a moderator (also the audit log) */
   artsRemoved: 'fc:arts:removed',
+  // print id -> number of players who reported it; one report per player per print
+  artsReported: 'fc:arts:reported',
+  artReports: (id: string) => `fc:art:reports:${id}`,
   /** hash: `${printId}:${wearer}` → '1', so a maker is paid once per wearer per day */
   royalty: (d: number) => `fc:${d}:royalty`,
 };
@@ -277,10 +280,13 @@ export const submitFit = async (
   try {
     const asset = await media.upload({ url: image, type: 'image' });
     // The pinned "how the runway works" comment goes up with the first fit if the post doesn't have it yet.
-    await ensureThread(day, postId);
+    const threadId = await ensureThread(day, postId);
     // The credit line always names the player: until an app version is approved, Reddit posts
     // runAs:'USER' comments from the app account for everyone except the app owner, with no error.
     const note = cleanNote(rawNote);
+    // Devvit rule: a plain fit goes under the pinned runway comment; a fit with the player's own line
+    // can stand as its own comment. If the pinned comment isn't there yet, it goes top-level.
+    const parent = (note || !threadId ? postId : threadId) as `t1_${string}`;
     const credit = fitCredit(day, bare(info.theme.title), user, secs);
     const body = () => {
       const b = new RichTextBuilder();
@@ -293,7 +299,7 @@ export const submitFit = async (
     let comment;
     try {
       comment = await reddit.submitComment({
-        id: postId,
+        id: parent,
         richtext: body(),
         runAs: 'USER',
       });
@@ -303,6 +309,7 @@ export const submitFit = async (
       // Fall back to an app comment (same text, it already credits the player) so the fit can still be voted on.
       console.log('user comment failed, falling back to app', e);
       postedAs = 'app';
+      // (top-level, the path that has always worked)
       comment = await reddit.submitComment({ id: postId, richtext: body() });
     }
     const stored: Stored = {
@@ -487,7 +494,7 @@ export const buySpecies = async (
 
 // ---- Reddit-native extras: pinned runway comment, flair, avatar, join
 export const THREAD_TEXT = (day: number, title: string) =>
-  `**The runway for T.P.O #${day}: “${title}”**\n\nEvery picture in the comments below is someone’s fit, styled in 180 seconds in the game above. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks earns coins, which unlock animal characters in the game.\n\nGot a situation you’d like to dress for? Reply here with it. We read every pitch and add the best ones to the rotation.`;
+  `**The runway for T.P.O #${day}: “${title}”**\n\nEvery picture in the replies to this comment is someone’s fit (fits with a line of their own stand as comments on the post), styled in 180 seconds in the game above. Upvote the ones that nailed it. The most upvoted fit at 00:00 UTC takes the crown and 300 coins; everyone who walks earns coins, which unlock animal characters in the game.\n\nGot a situation you’d like to dress for? Reply here with it. We read every pitch and add the best ones to the rotation.`;
 
 /** The app's pinned comment explaining the runway. Created with the post, or lazily on the first fit. */
 export const ensureThread = async (
@@ -657,13 +664,43 @@ export const readArtsById = async (ids: string[]) =>
 
 // ---------------- moderation: take down a community print ----------------
 /** prints a moderator can pick from: most worn ∪ newest, deduped */
-export const artsForModeration = async (): Promise<ArtDef[]> => {
-  const [top, fresh] = await Promise.all([
+export const artsForModeration = async (): Promise<
+  (ArtDef & { reports: number })[]
+> => {
+  const [reported, top, fresh] = await Promise.all([
+    redis.zRange(k.artsReported, 0, 24, { by: 'rank', reverse: true }),
     redis.zRange(k.artsTop, 0, 14, { by: 'rank', reverse: true }),
     redis.zRange(k.artsNew, 0, 24, { by: 'rank', reverse: true }),
   ]);
-  const ids = [...new Set([...top, ...fresh].map((x) => x.member))];
-  return loadArts(ids);
+  // reported prints first, so a moderator sees them at the top of the list
+  const count = new Map(reported.map((x) => [x.member, x.score]));
+  const ids = [
+    ...new Set([...reported, ...top, ...fresh].map((x) => x.member)),
+  ];
+  return (await loadArts(ids)).map((a) => ({
+    ...a,
+    reports: count.get(a.id) ?? 0,
+  }));
+};
+
+/** a print this many different players report comes down on its own, before a moderator looks */
+export const REPORTS_TO_HIDE = 3;
+
+/** One report per player per print. Moderators see reported prints first in the takedown menu. */
+export const reportArt = async (
+  raw: unknown,
+  user: string
+): Promise<'ok' | 'gone' | 'bad'> => {
+  const id = Array.isArray(raw) ? raw[0] : raw;
+  if (!isArtId(id)) return 'bad';
+  if (await redis.hGet(k.artsRemoved, id)) return 'gone';
+  if (!(await redis.get(k.art(id)))) return 'gone';
+  if (await redis.hSetNX(k.artReports(id), user, '1')) {
+    const n = await redis.zIncrBy(k.artsReported, id, 1);
+    console.log(`print ${id} reported by u/${user} (${n})`);
+    if (n >= REPORTS_TO_HIDE) await removeArt(id, `${n} player reports`);
+  }
+  return 'ok';
 };
 
 /** Idempotent. Leaves a tombstone so a royalty payout racing the removal can't bring it back. */

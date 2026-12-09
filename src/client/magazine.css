@@ -27,7 +27,9 @@
   --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
   /* situations, names and quotes: same condensed display face as the masthead */
   --ital: var(--display);
-  --ui: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --ui:
+    'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui,
+    sans-serif;
   /* v20 names, remapped */
   --serif: var(--ui);
   --mono: var(--ui);
@@ -658,9 +660,13 @@ input:focus-visible {
   width: min(62%, 250px);
   transform: translateX(-50%);
   max-width: none;
-  -webkit-mask-image: linear-gradient(#0000 0, #000 22px), linear-gradient(90deg, #0000 0, #000 7%, #000 93%, #0000 100%);
+  -webkit-mask-image:
+    linear-gradient(#0000 0, #000 22px),
+    linear-gradient(90deg, #0000 0, #000 7%, #000 93%, #0000 100%);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(#0000 0, #000 22px), linear-gradient(90deg, #0000 0, #000 7%, #000 93%, #0000 100%);
+  mask-image:
+    linear-gradient(#0000 0, #000 22px),
+    linear-gradient(90deg, #0000 0, #000 7%, #000 93%, #0000 100%);
   mask-composite: intersect;
   /* the fit image ends in a caption band; keep only the picture */
   clip-path: inset(0 0 15.5% 0);
@@ -883,7 +889,11 @@ input:focus-visible {
   display: none;
 }
 .cover .model {
-  -webkit-mask-image: radial-gradient(ellipse 52% 50% at 50% 46%, #000 62%, #0000 100%);
+  -webkit-mask-image: radial-gradient(
+    ellipse 52% 50% at 50% 46%,
+    #000 62%,
+    #0000 100%
+  );
   mask-image: radial-gradient(ellipse 52% 50% at 50% 46%, #000 62%, #0000 100%);
   -webkit-mask-composite: source-over;
   mask-composite: add;
@@ -1075,4 +1085,27 @@ input:focus-visible {
   .fit.crown {
     grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
   }
+}
+
+/* report a community print: a small flag on the corner of each tile */
+.artcell {
+  position: relative;
+  display: flex;
+}
+.artcell .art {
+  flex: 1;
+  min-width: 0;
+}
+.artflag {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  background: var(--paper, #fff);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.8;
 }

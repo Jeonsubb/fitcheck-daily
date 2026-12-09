@@ -79,7 +79,7 @@ menu.post('/prints', async (c) => {
     const options = arts.map((a) => ({
       // by code point, so an emoji in a print's name is never cut in half
       label: Array.from(
-        `“${a.name}” by u/${a.by} · worn ${a.uses}× · ${day(a.at)} · ${a.id}`
+        `${a.reports ? `⚑ ${a.reports} report${a.reports > 1 ? 's' : ''} · ` : ''}“${a.name}” by u/${a.by} · worn ${a.uses}× · ${day(a.at)} · ${a.id}`
       )
         .slice(0, 80)
         .join(''),

@@ -20,6 +20,7 @@ import {
   readProfile,
   joinSubreddit,
   createArt,
+  reportArt,
   readArts,
   readArtsById,
   keys,
@@ -277,6 +278,20 @@ api.get('/arts', async (c) => {
   } catch (e) {
     console.error('arts', e);
     return c.json<ErrorResponse>(fail('Could not load prints'), 500);
+  }
+});
+
+api.post('/art/report', async (c) => {
+  const user = await reddit.getCurrentUsername();
+  if (!user) return c.json<ErrorResponse>(fail('Log in to report'), 401);
+  try {
+    const body = await c.req.json<{ id?: unknown }>();
+    const r = await reportArt(body.id, user);
+    if (r === 'bad') return c.json<ErrorResponse>(fail('Unknown print'), 400);
+    return c.json({ type: 'report' as const, ok: true });
+  } catch (e) {
+    console.error('report', e);
+    return c.json<ErrorResponse>(fail('Could not report'), 500);
   }
 });
 

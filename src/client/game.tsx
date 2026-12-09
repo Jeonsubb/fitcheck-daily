@@ -459,8 +459,9 @@ export const App = () => {
             />
           </label>
           <p className="note">
-            Tapping Post puts this picture in the comments of today’s post, from
-            your account. Upvotes there decide the winner.
+            Tapping Post puts this picture under the pinned runway comment of
+            today’s post, from your account. Add a line and it stands as its own
+            comment. Upvotes decide the winner.
           </p>
         </div>
         <div className="foot">
@@ -2184,7 +2185,28 @@ const ArtGallery = ({
   useEffect(() => {
     void loadArts().then(setArts);
   }, [ver]);
-  const shown = arts ? arts[list] : [];
+  // prints this player reported disappear from their gallery right away
+  const [reported, setReported] = useState<string[]>([]);
+  const shown = (arts ? arts[list] : []).filter(
+    (a) => !reported.includes(a.id)
+  );
+  const report = async (a: ArtDef) => {
+    setReported((r) => [...r, a.id]);
+    try {
+      const res = await fetch('/api/art/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: a.id }),
+      });
+      toast(
+        res.ok
+          ? 'Reported. Moderators will take a look.'
+          : 'Couldn’t report it. Try again later.'
+      );
+    } catch {
+      toast('Couldn’t report it. Try again later.');
+    }
+  };
   return (
     <>
       <div className="chips">
@@ -2208,18 +2230,29 @@ const ArtGallery = ({
       )}
       <div className="artgrid">
         {shown.map((a) => (
-          <button
-            key={a.id}
-            className={`art ${current === a.id ? 'on' : ''}`}
-            onClick={() => onPick(a)}
-            title={`${a.name} by u/${a.by}`}
-          >
-            <img src={printUrl(a.px, bg, 3, 2)} alt="" />
-            <span className="nm">{a.name}</span>
-            <span className="by">
-              u/{a.by} · {a.uses}×
-            </span>
-          </button>
+          <div className="artcell" key={a.id}>
+            <button
+              className={`art ${current === a.id ? 'on' : ''}`}
+              onClick={() => onPick(a)}
+              title={`${a.name} by u/${a.by}`}
+            >
+              <img src={printUrl(a.px, bg, 3, 2)} alt="" />
+              <span className="nm">{a.name}</span>
+              <span className="by">
+                u/{a.by} · {a.uses}×
+              </span>
+            </button>
+            {list !== 'mine' && (
+              <button
+                className="artflag"
+                aria-label={`Report the print ${a.name}`}
+                title="Report this print"
+                onClick={() => void report(a)}
+              >
+                ⚑
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </>
