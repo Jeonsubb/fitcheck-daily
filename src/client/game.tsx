@@ -1266,7 +1266,7 @@ const untilClose = (closesAt: number) => {
 };
 
 // Join is its own tap (Devvit user-action rules). Reddit enables it once an app version is
-// approved; until then point at the subreddit's own Join button. `joined` is set only on success.
+// approved; until then the tap opens the subreddit page instead. `joined` is set only on success.
 const joinSub = async (
   data: InitResponse,
   setData: (d: InitResponse) => void
@@ -1277,9 +1277,11 @@ const joinSub = async (
     setData({ ...data, joined: true });
     toast(`Joined r/${data.subreddit}. Tomorrow’s situation will find you.`);
   } catch {
-    toast(
-      `Couldn’t join from here. Use Join at the top of r/${data.subreddit}.`
-    );
+    // Reddit only lets approved apps subscribe a player; until then open the subreddit, where
+    // its own Join button is one tap away
+    if (data.subreddit)
+      navigateTo(`https://www.reddit.com/r/${data.subreddit}/`);
+    else toast('Couldn’t join from here.');
   }
 };
 
